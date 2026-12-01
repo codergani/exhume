@@ -7,6 +7,8 @@ import { classifyStatus } from './lib/classifyStatus'
 import { fetchRepoVitals } from './github/client'
 import type { RepoVitals } from './github/client'
 import type { DepRotReport } from './github/deps'
+import { fetchDepRot } from './github/deps'
+import { DEP_ROT_PENDING_LINE, describeDepRot, skippedReport } from './lib/depRot'
 import { fetchForks } from './github/forks'
 import { buildForkSummary, monthsSince, selectLivingForks } from './lib/forks'
 import type { ForkResult } from './lib/forks'
@@ -26,6 +28,7 @@ import { SampleLabel } from './ui/SampleLabel'
 import { savedCases } from './cases'
 import type { CaseFile } from './lib/caseFile'
 import { ErrorBanner } from './ui/ErrorBanner'
+import { ExportButtons } from './ui/ExportButtons'
 import { ProjectBar } from './ui/ProjectBar'
 import { ProjectFooter } from './ui/ProjectFooter'
 import { progressLines, reportHeadings, reportLines } from './ui/lines'
@@ -36,13 +39,28 @@ const INVALID_URL_MESSAGE =
 
 const STAGE_PAUSE_MS = 400
 
-/** Dependency rot is optional (task 16). Until it exists, report it as skipped. */
-const SKIPPED_DEP_ROT: DepRotReport = {
-  packageName: '',
-  dependenciesChecked: 0,
-  outdatedDeps: [],
-  skipped: true,
-  skipReason: 'Dependency analysis is not available in this build',
+/** Saved samples carry no dependency measurement. They never show progress lines. */
+const SKIPPED_DEP_ROT: DepRotReport = skippedReport('saved sample; not measured')
+
+/** Measures dependency rot. Never throws: failures become a skipped report that is not cached. */
+async function findDepRot(
+  owner: string,
+  repo: string,
+): Promise<{ report: DepRotReport; cacheable: boolean }> {
+  try {
+    return { report: await fetchDepRot(owner, repo), cacheable: true }
+  } catch (err) {
+    if (err instanceof GitHubRateLimitError) {
+      const reason = Number.isNaN(err.resetAt.getTime())
+        ? 'the GitHub ledger is sealed; try again later'
+        : `the GitHub ledger is sealed until ${err.resetAt.toLocaleTimeString()}; try again after then`
+      return { report: skippedReport(reason), cacheable: false }
+    }
+    return {
+      report: skippedReport('the registry did not answer; the report does not depend on it'),
+      cacheable: false,
+    }
+  }
 }
 
 const RESTING_LINE = 'the spirits are resting for today; instrument readings only.'
@@ -135,8 +153,12 @@ function App() {
   // True when the FALLBACK report is shown because the AI's daily quota is used up.
   const [restingToday, setRestingToday] = useState(false)
   const readmeCache = useRef(new Map<string, ReadmeResult>())
+  const depRotCache = useRef(new Map<string, DepRotReport>())
   // Set while a saved case file is shown; null for live analyses.
   const [sample, setSample] = useState<{ capturedAt: string; kind: 'fictional' | 'captured' } | null>(null)
+
+  // Which repo the shown report belongs to, for the spec export. Null when idle.
+  const [exportRepo, setExportRepo] = useState<{ owner: string; repo: string } | null>(null)
 
   async function consult(
     vitals: RepoVitals,
@@ -177,6 +199,7 @@ function App() {
       return
     }
     setInputError(null)
+    setExportRepo({ owner: parsed.owner, repo: parsed.repo })
 
     const runId = ++runRef.current
     const isCurrent = () => runRef.current === runId
@@ -201,8 +224,15 @@ function App() {
     }
     const loadReadme = async (): Promise<ReadmeResult> =>
       readmeCache.current.get(key) ?? (await findReadme(parsed.owner, parsed.repo))
-    const [forks, readme] = await Promise.all([loadForks(), loadReadme()])
+    const loadDepRot = async (): Promise<{ report: DepRotReport; cacheable: boolean }> => {
+      const cached = depRotCache.current.get(key)
+      if (cached) return { report: cached, cacheable: true }
+      return await findDepRot(parsed.owner, parsed.repo)
+    }
+    const [forks, readme, depRotResult] = await Promise.all([loadForks(), loadReadme(), loadDepRot()])
     if (!isCurrent()) return
+    const depRot = depRotResult.report
+    if (depRotResult.cacheable) depRotCache.current.set(key, depRot)
     if (forks.status === 'available') forksCache.current.set(key, forks)
     if (readme.status === 'available') readmeCache.current.set(key, readme)
     setForkResult(forks)
@@ -213,7 +243,7 @@ function App() {
       if (!isCurrent()) return
     }
 
-    await consult(vitals, SKIPPED_DEP_ROT, forks, readme, isCurrent)
+    await consult(vitals, depRot, forks, readme, isCurrent)
   }
 
   /** ERROR_AI -> CONSULTING with the vitals already held; GitHub is not called again. */
@@ -233,6 +263,7 @@ function App() {
     setForkResult(c.forks)
     setReadmeResult({ status: 'available', text: c.readme.text, truncated: c.readme.truncated, url: '' })
     setSample({ capturedAt: c.capturedAt, kind: c.source.kind })
+    setExportRepo({ owner: c.owner, repo: c.repo })
     setState({ stage: 'RESULTS', vitals: c.vitals, depRot: SKIPPED_DEP_ROT, report: c.report })
   }
 
@@ -243,11 +274,13 @@ function App() {
     setForkResult(null)
     setReadmeResult(null)
     setRestingToday(false)
+    setExportRepo(null)
     setState({ stage: 'IDLE' })
   }
 
   const vitals = 'vitals' in state ? state.vitals : null
-  const lines = progressLines(state.stage)
+  const depLine = 'depRot' in state ? describeDepRot(state.depRot) : DEP_ROT_PENDING_LINE
+  const lines = progressLines(state.stage, depLine)
   const finished = state.stage === 'RESULTS' || state.stage === 'FALLBACK'
 
   return (
@@ -328,6 +361,18 @@ function App() {
         <p className="forks-note" role="status">
           {RESTING_LINE}
         </p>
+      )}
+
+      {(state.stage === 'RESULTS' || state.stage === 'FALLBACK') && exportRepo && (
+        <ExportButtons
+          input={{
+            owner: exportRepo.owner,
+            repo: exportRepo.repo,
+            status: classifyStatus(state.vitals),
+            vitals: state.vitals,
+            report: state.report,
+          }}
+        />
       )}
 
       {readmeResult && finished && <ReadmePanel result={readmeResult} savedExcerpt={sample !== null} />}

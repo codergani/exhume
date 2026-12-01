@@ -2,19 +2,22 @@ import type { AutopsyReport } from '../ai/fallback'
 import type { AppState } from '../appState'
 import type { RepoStatus } from '../lib/classifyStatus'
 import { statusLabel } from '../lib/statusLabel'
+import { DEP_ROT_PENDING_LINE } from '../lib/depRot'
 
 export const FALLBACK_MARKER =
   'the spirits are silent \u2014 showing instrument readings only.'
 
-const LINES = [
-  '> fetching vitals from GitHub\u2026',
-  '> examining the remains\u2026',
-  '  dependency rot: skipped (analysis not available in this build)',
-  '> consulting the spirits\u2026',
-]
-
 /** Staged progress lines for the current stage (Requirement 5.1). */
-export function progressLines(stage: AppState['stage']): string[] {
+export function progressLines(
+  stage: AppState['stage'],
+  depRotLine: string = DEP_ROT_PENDING_LINE,
+): string[] {
+  const LINES = [
+    '> fetching vitals from GitHub\u2026',
+    '> examining the remains\u2026',
+    depRotLine,
+    '> consulting the spirits\u2026',
+  ]
   switch (stage) {
     case 'IDLE':
       return []

@@ -96,6 +96,40 @@
         "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
         "timestamp": 1795657823811
       }
+    ],
+    "9. `src/lib/specExport.ts` - pure spec generators (OPTIONAL)": [
+      {
+        "executionId": "20554ffa-06fe-459b-be88-0a8e9d793695",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796112079013
+      },
+      {
+        "executionId": "20554ffa-06fe-459b-be88-0a8e9d793695",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796112220832
+      }
+    ],
+    "10. `src/ui/download.ts`, `src/ui/ExportButtons.tsx` and App wiring (OPTIONAL)": [
+      {
+        "executionId": "20554ffa-06fe-459b-be88-0a8e9d793695",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796112239712
+      },
+      {
+        "executionId": "20554ffa-06fe-459b-be88-0a8e9d793695",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796113199661
+      },
+      {
+        "executionId": "20554ffa-06fe-459b-be88-0a8e9d793695",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796113208826
+      },
+      {
+        "executionId": "20554ffa-06fe-459b-be88-0a8e9d793695",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796113417490
+      }
     ]
   }
 }

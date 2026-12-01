@@ -386,3 +386,22 @@ body {
 .project-footer a {
   color: var(--crypt-glow);
 }
+.export {
+  margin: 16px 0;
+}
+.export button {
+  display: inline-block;
+  margin-right: 8px;
+  font: inherit;
+  color: var(--crypt-text);
+  background: transparent;
+  border: 1px solid var(--crypt-line);
+}
+.export button:focus-visible {
+  outline: 2px solid var(--crypt-glow);
+  outline-offset: 2px;
+}
+.export-note {
+  margin: 8px 0 0;
+  color: var(--crypt-dim);
+}

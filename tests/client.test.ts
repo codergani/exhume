@@ -80,3 +80,55 @@ describe('fetchRepoVitals', () => {
     await expect(fetchRepoVitals('octocat', 'x')).rejects.toThrow('500')
   })
 })
+
+import { fetchPackageJson } from '../src/github/client'
+
+function mockTextFetch(status: number, text: string, headers: Record<string, string> = {}) {
+  const fn = vi.fn().mockResolvedValue({
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: String(status),
+    headers: new Headers(headers),
+    text: () => Promise.resolve(text),
+  })
+  vi.stubGlobal('fetch', fn)
+  return fn
+}
+
+describe('fetchPackageJson', () => {
+  it('requests the raw contents URL with only the raw Accept header', async () => {
+    const fn = mockTextFetch(200, '{"name":"x"}')
+    await fetchPackageJson('octocat', 'hello-world')
+    expect(fn).toHaveBeenCalledWith(
+      'https://api.github.com/repos/octocat/hello-world/contents/package.json',
+      { headers: { Accept: 'application/vnd.github.raw+json' } },
+    )
+  })
+
+  it('returns the body text on 200', async () => {
+    mockTextFetch(200, '{"name":"x"}')
+    expect(await fetchPackageJson('a', 'b')).toBe('{"name":"x"}')
+  })
+
+  it('returns null on 404', async () => {
+    mockTextFetch(404, '')
+    expect(await fetchPackageJson('a', 'b')).toBeNull()
+  })
+
+  it('throws GitHubRateLimitError with the reset time on 403', async () => {
+    mockTextFetch(403, '', { 'X-RateLimit-Reset': '1735693200' })
+    const err = await fetchPackageJson('a', 'b').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(GitHubRateLimitError)
+    expect((err as GitHubRateLimitError).resetAt.getTime()).toBe(1735693200 * 1000)
+  })
+
+  it('throws GitHubRateLimitError on 429', async () => {
+    mockTextFetch(429, '')
+    await expect(fetchPackageJson('a', 'b')).rejects.toBeInstanceOf(GitHubRateLimitError)
+  })
+
+  it('throws a generic error on 500', async () => {
+    mockTextFetch(500, '')
+    await expect(fetchPackageJson('a', 'b')).rejects.toThrow('GitHub API error: 500 500')
+  })
+})

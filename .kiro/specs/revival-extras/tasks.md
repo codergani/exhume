@@ -65,7 +65,7 @@ Constraints for every task: no new dependencies, no backend, no accounts. Do not
   - Confirm nothing under `.kiro/specs/autopsy-core/` changed and `package.json` has no new dependencies
   - Ask the user to smoke-test a DEAD repo in the browser (forks listed before the plan) and wait for approval before starting the optional export tasks
 
-- [ ]* 9. `src/lib/specExport.ts` - pure spec generators (OPTIONAL)
+- [x] 9. `src/lib/specExport.ts` - pure spec generators (OPTIONAL)
   - Define `ExportableReport`, `ExportInput` and the recommendation type inside `src/lib/specExport.ts` (structurally compatible with `AutopsyReport`; no imports from ui, github or ai)
   - Implement `toSingleLine(text)`: collapse all whitespace and newlines to single spaces, trim, backslash-escape leading `-`, `*`, `+`, `#`, `>`, a number followed by `.` or `)`, and `[ ]` / `[x]`, escape backtick fences; an empty result becomes `(no detail provided)`
   - Implement `buildTasksMd(input)`: `# Implementation Plan: owner/repo`, `## Overview`, `## Tasks`, then exactly one `- [ ] N. <action>` line per step in order, each followed by one `  - <rationale>` line
@@ -74,7 +74,7 @@ Constraints for every task: no new dependencies, no backend, no accounts. Do not
   - Create `tests/specExport.pbt.test.ts` with ONE fast-check property: for any report with N steps (3 to 7), including step text with newlines and Markdown markers, `buildTasksMd` contains exactly N lines matching `- [ ] `; this is the second and last property-based test in this spec
   - _Requirements: 5.7, 5.8, 5.9, 5.10, 5.11, 5.12, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7_
 
-- [ ]* 10. `src/ui/download.ts`, `src/ui/ExportButtons.tsx` and App wiring (OPTIONAL)
+- [x] 10. `src/ui/download.ts`, `src/ui/ExportButtons.tsx` and App wiring (OPTIONAL)
   - Implement `downloadTextFile(filename, content)` with a Blob (`text/markdown;charset=utf-8`), an object URL and a temporary anchor click, then revoke the URL; no network request and no new package
   - Implement `ExportButtons` with two separate buttons, "Export requirements.md" and "Export tasks.md"; each click builds one file and calls `downloadTextFile` exactly once, then shows one `role="status"` line naming that file; no click ever triggers two downloads
   - Render `ExportButtons` in `src/App.tsx` only in RESULTS and FALLBACK, building the input from owner, repo, status, vitals and the report

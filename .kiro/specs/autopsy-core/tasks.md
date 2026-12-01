@@ -85,7 +85,7 @@ Build the Exhume MVP in strict dependency order: pure functions and their tests 
 - [x] 15. Final checkpoint — full test suite
   - Run `npm test`; fix any failures. Ask the user if anything is unclear before marking this done.
 
-- [ ]* 16. `src/github/deps.ts` — dependency rot (OPTIONAL)
+- [x]* 16. `src/github/deps.ts` — dependency rot (OPTIONAL)
   - Define and export the `OutdatedDep` and `DepRotReport` interfaces (remove any stub created in task 9)
   - Implement and export `fetchDepRot(owner: string, repo: string): Promise<DepRotReport>` using the GitHub contents API + npm registry; handle 404 as `skipped: true`; silently skip individual npm failures; strip version range prefixes to compute `majorsBehind`
   - Create `tests/deps.test.ts` with mocked fetch covering: 200 with a `package.json` containing one outdated and one current dependency, 404 (verify `skipped: true`), and an individual npm fetch failure (verify graceful skip)

@@ -838,3 +838,92 @@ describe('App open source showcase', () => {
     expect(matching).toHaveLength(1)
   })
 })
+
+describe('App spec export', () => {
+  const originalCreate = URL.createObjectURL
+  const originalRevoke = URL.revokeObjectURL
+  let clickSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:x') as unknown as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    return () => {
+      URL.createObjectURL = originalCreate
+      URL.revokeObjectURL = originalRevoke
+      clickSpy.mockRestore()
+    }
+  })
+
+  const exportButtons = () => screen.queryByRole('region', { name: 'Export as Kiro spec' })
+
+  it('is absent in IDLE', () => {
+    render(<App />)
+    expect(exportButtons()).toBeNull()
+    expect(screen.queryByRole('button', { name: /export/i })).toBeNull()
+  })
+
+  it('is absent in ERROR_GITHUB', async () => {
+    fetchMock.mockRejectedValue(new GitHubRateLimitError(new Date('2025-01-01T01:00:00Z')))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByRole('alert')
+    expect(exportButtons()).toBeNull()
+  })
+
+  it('is absent in ERROR_AI', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockRejectedValue(new AutopsyAiError('AI request failed: offline'))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByRole('alert')
+    expect(exportButtons()).toBeNull()
+  })
+
+  it('is present in RESULTS, and tasks export clicks one anchor with a status line', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+    expect(exportButtons()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Export tasks.md' }))
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('exported tasks.md.')).not.toBeNull()
+  })
+
+  it('each button once gives exactly two anchor clicks', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+    fireEvent.click(screen.getByRole('button', { name: 'Export requirements.md' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export tasks.md' }))
+    expect(clickSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('is present in FALLBACK', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockRejectedValue(new AutopsySchemaError({ bad: true }))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/the spirits are silent/)
+    expect(exportButtons()).not.toBeNull()
+  })
+
+  it('is present when a saved sample is open', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: /lanternworks\/lantern/ }))
+    expect(exportButtons()).not.toBeNull()
+  })
+
+  it('is removed after Analyse another, and only one button matches /exhume/i', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: /lanternworks\/lantern/ }))
+    fireEvent.click(screen.getByRole('button', { name: /analyse another/i }))
+    expect(exportButtons()).toBeNull()
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
+  })
+})

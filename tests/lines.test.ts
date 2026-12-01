@@ -120,3 +120,28 @@ describe('report headings by status', () => {
     expect(lines.slice(0, 7)).toEqual([FALLBACK_MARKER, '', 'OVERVIEW', 'Purpose: p', 'Audience: a', '', 'WHAT TO WATCH'])
   })
 })
+
+import { progressLines } from '../src/ui/lines'
+import { DEP_ROT_PENDING_LINE } from '../src/lib/depRot'
+
+describe('progressLines dependency rot line', () => {
+  it('EXAMINING shows the pending line third', () => {
+    const lines = progressLines('EXAMINING')
+    expect(lines).toHaveLength(3)
+    expect(lines[2]).toBe(DEP_ROT_PENDING_LINE)
+  })
+
+  it('CONSULTING contains the supplied line', () => {
+    const line = '  dependency rot: none of 3 checked are behind'
+    const lines = progressLines('CONSULTING', line)
+    expect(lines).toContain(line)
+    expect(lines).toHaveLength(4)
+  })
+
+  it('other stages are unchanged', () => {
+    expect(progressLines('IDLE')).toEqual([])
+    expect(progressLines('FETCHING')).toEqual(['> fetching vitals from GitHub\u2026'])
+    expect(progressLines('EXAMINING')[1]).toBe('> examining the remains\u2026')
+    expect(progressLines('RESULTS')[3]).toBe('> consulting the spirits\u2026')
+  })
+})
