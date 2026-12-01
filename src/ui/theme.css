@@ -362,3 +362,27 @@ body {
   border: 1px solid var(--crypt-dying);
   border-radius: 2px;
 }
+
+.project-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: baseline;
+  margin: 4px 0 8px;
+  color: var(--crypt-dim);
+}
+.project-bar a {
+  color: var(--crypt-glow);
+}
+.star-count {
+  color: var(--crypt-text);
+}
+.project-footer {
+  margin-top: 32px;
+  padding-top: 12px;
+  border-top: 1px solid var(--crypt-line);
+  color: var(--crypt-dim);
+}
+.project-footer a {
+  color: var(--crypt-glow);
+}

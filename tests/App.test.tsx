@@ -8,6 +8,7 @@ vi.mock('../src/github/client', () => ({ fetchRepoVitals: vi.fn() }))
 vi.mock('../src/ai/provider', () => ({ runAutopsy: vi.fn() }))
 vi.mock('../src/github/forks', () => ({ fetchForks: vi.fn() }))
 vi.mock('../src/github/readme', () => ({ fetchReadme: vi.fn() }))
+vi.mock('../src/github/stars', () => ({ getStarCount: vi.fn(() => Promise.resolve(null)) }))
 
 import App from '../src/App'
 import { fetchRepoVitals } from '../src/github/client'
@@ -739,5 +740,101 @@ describe('App saved case files', () => {
     expect(screen.queryByRole('note')).toBeNull()
     expect(screen.getByRole('link', { name: /original readme/i })).not.toBeNull()
     expect(screen.queryByText('saved excerpt')).toBeNull()
+  })
+})
+
+describe('App open source showcase', () => {
+  const SENTENCE = /Built with Kiro for Kiroween\. Fork it, add a case file, open a PR\./
+
+  function expectBarAndFooter() {
+    expect(screen.getByText('Open source · Apache-2.0')).not.toBeNull()
+    expect(screen.getByRole('link', { name: '★ Star on GitHub' })).not.toBeNull()
+    expect(screen.getByText(SENTENCE)).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Contributing guide' })).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Issues' })).not.toBeNull()
+  }
+
+  it('IDLE shows the bar and the footer', () => {
+    render(<App />)
+
+    expectBarAndFooter()
+  })
+
+  it('RESULTS still shows the bar and the footer', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+
+    await screen.findByText(/Neglect and dependency rot/)
+    expectBarAndFooter()
+  })
+
+  it('ERROR_AI still shows the bar and the footer', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockRejectedValue(new AutopsyAiError('AI request failed: offline'))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+
+    await screen.findByRole('alert')
+    expectBarAndFooter()
+  })
+
+  it('FALLBACK still shows the bar and the footer', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockRejectedValue(new AutopsySchemaError({ bad: true }))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+
+    await screen.findByText(/the spirits are silent/)
+    expectBarAndFooter()
+  })
+
+  it('the saved sample still shows the bar and the footer', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: /lanternworks\/lantern/ }))
+
+    expect(screen.getByRole('note')).not.toBeNull()
+    expectBarAndFooter()
+  })
+
+  it('shows the star count when the lookup resolves a number', async () => {
+    const { getStarCount } = await import('../src/github/stars')
+    vi.mocked(getStarCount).mockResolvedValueOnce(1234)
+    render(<App />)
+
+    expect(await screen.findByText('★ 1234')).not.toBeNull()
+  })
+
+  it('shows no star count when the lookup resolves null', async () => {
+    const { getStarCount } = await import('../src/github/stars')
+    render(<App />)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(vi.mocked(getStarCount)).toHaveBeenCalled()
+    expect(document.querySelector('.star-count')).toBeNull()
+  })
+
+  it('every target=_blank link carries noopener and noreferrer', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    readmeMock.mockResolvedValue('# Widget\n\nA tiny library.')
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+
+    await screen.findByText(/Neglect and dependency rot/)
+    const links = Array.from(document.querySelectorAll('a[target="_blank"]'))
+    expect(links.length).toBeGreaterThan(0)
+    for (const a of links) {
+      expect(a.getAttribute('rel')).toContain('noopener')
+      expect(a.getAttribute('rel')).toContain('noreferrer')
+    }
+  })
+
+  it('the submit button is the only button matching /exhume/i', () => {
+    render(<App />)
+
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
   })
 })

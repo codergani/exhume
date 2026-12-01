@@ -26,6 +26,8 @@ import { SampleLabel } from './ui/SampleLabel'
 import { savedCases } from './cases'
 import type { CaseFile } from './lib/caseFile'
 import { ErrorBanner } from './ui/ErrorBanner'
+import { ProjectBar } from './ui/ProjectBar'
+import { ProjectFooter } from './ui/ProjectFooter'
 import { progressLines, reportHeadings, reportLines } from './ui/lines'
 import { prefersReducedMotion } from './ui/motion'
 
@@ -251,6 +253,7 @@ function App() {
   return (
     <main className="exhume">
       <h1>EXHUME</h1>
+      <ProjectBar />
       <p className="tagline">autopsy and resurrection plan for abandoned repositories</p>
 
       {state.stage === 'IDLE' && (
@@ -336,6 +339,8 @@ function App() {
           </button>
         </div>
       )}
+
+      <ProjectFooter />
     </main>
   )
 }
