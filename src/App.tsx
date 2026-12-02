@@ -33,6 +33,7 @@ import { ErrorBanner } from './ui/ErrorBanner'
 import { ExportButtons } from './ui/ExportButtons'
 import { CryptList } from './ui/CryptList'
 import { AskCrypt } from './ui/AskCrypt'
+import { ProjectsPanel } from './ui/ProjectsPanel'
 import { CryptLabel } from './ui/CryptLabel'
 import { SaveToCrypt } from './ui/SaveToCrypt'
 import { newEntryId, readCrypt, writeCrypt } from './ui/cryptStorage'
@@ -413,6 +414,7 @@ function App() {
         />
       )}
       {state.stage === 'IDLE' && <AskCrypt entries={crypt.entries} />}
+      {state.stage === 'IDLE' && <ProjectsPanel cryptEntries={crypt.entries} />}
 
       {lines.length > 0 &&
         !sample &&

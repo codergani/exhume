@@ -81,6 +81,21 @@ export function buildTasksMd(input: ExportInput): string {
     lines.push(`  - ${toSingleLine(step.rationale)}`)
     lines.push('')
   })
+  // Kiro's tasks.md format requires a Notes section and a Task Dependency Graph.
+  // The plan steps run one after another, so each wave holds one task.
+  const waves = report.steps.map((_step, i) => ({ id: i, tasks: [String(i + 1)] }))
+  lines.push(
+    '## Notes',
+    '',
+    '- Exported by Exhume from a saved autopsy report. Verify each step against the repository before you build.',
+    '- The steps run in order; each depends on the one before it.',
+    '',
+    '## Task Dependency Graph',
+    '',
+    '```json',
+    JSON.stringify({ waves }, null, 2),
+    '```',
+  )
   return `${lines.join('\n').replace(/\n+$/, '')}\n`
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { AutopsyAiError, AutopsySchemaError, GitHubRateLimitError } from '../src/errors'
 import type { RepoVitals } from '../src/github/client'
 
@@ -1266,5 +1266,95 @@ describe('App crypt advisor', () => {
     render(<App />)
     const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
     expect(matching).toHaveLength(1)
+  })
+})
+
+describe('App projects', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => localStorage.clear())
+
+  const PROJECTS_KEY = 'exhume.projects.v1'
+
+  function entry(n: number): CryptEntry {
+    return {
+      id: `proj-${n}`,
+      owner: 'octocat',
+      repo: `repo-${n}`,
+      savedAt: new Date(Date.parse('2025-02-03T04:05:06.000Z') + n * 1000).toISOString(),
+      note: '',
+      vitals,
+      forks: { status: 'skipped' },
+      report,
+    }
+  }
+
+  function seed(entries: CryptEntry[]) {
+    localStorage.setItem(CRYPT_KEY, serializeCrypt(entries))
+  }
+
+  function createProject(name: string, idea: string) {
+    fireEvent.click(screen.getByRole('button', { name: 'New project' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: name } })
+    fireEvent.change(screen.getByLabelText('Idea'), { target: { value: idea } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save project' }))
+  }
+
+  it('shows the Projects heading and New project in IDLE with an empty crypt', () => {
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Projects' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'New project' })).not.toBeNull()
+  })
+
+  it('creating a project lists it and stores it', () => {
+    render(<App />)
+    createProject('Lantern revival', 'Combine the lantern forks into one tool.')
+
+    expect(screen.getByText('Lantern revival')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Open project Lantern revival' })).not.toBeNull()
+    expect(localStorage.getItem(PROJECTS_KEY) ?? '').toContain('Lantern revival')
+  })
+
+  it('adds two crypt entries to a project and enables the Ask button', () => {
+    seed([entry(1), entry(2)])
+    render(<App />)
+    createProject('Pair', 'Merge both repos into one.')
+    fireEvent.click(screen.getByRole('button', { name: 'Open project Pair' }))
+
+    const offer = () => within(screen.getByRole('group', { name: 'Add repos from your crypt' }))
+    expect(offer().getAllByRole('checkbox')).toHaveLength(2)
+    const ask = screen.getByRole('button', { name: 'Ask the crypt about this project' }) as HTMLButtonElement
+    expect(ask.disabled).toBe(true)
+
+    fireEvent.click(offer().getAllByRole('checkbox')[0])
+    fireEvent.click(offer().getAllByRole('checkbox')[0])
+
+    expect(screen.getAllByRole('button', { name: /remove from project/i })).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Remove from project octocat/repo-1' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove from project octocat/repo-2' })).not.toBeNull()
+    expect(
+      (screen.getByRole('button', { name: 'Ask the crypt about this project' }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+  })
+
+  it('the panel is absent once an analysis starts', () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+
+    expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New project' })).toBeNull()
+  })
+
+  it('exactly one button matches /exhume/i in IDLE', () => {
+    render(<App />)
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
+  })
+
+  it('no button matches /export/i in IDLE with an empty crypt', () => {
+    render(<App />)
+    const matching = screen.getAllByRole('button').filter((b) => /export/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(0)
   })
 })

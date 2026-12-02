@@ -161,6 +161,8 @@ describe('toSingleLine and Markdown neutralisation', () => {
         '# Implementation Plan: octo/cat',
         '## Overview',
         '## Tasks',
+        '## Notes',
+        '## Task Dependency Graph',
       ])
       const req = buildRequirementsMd(makeInput([nasty, 'b', 'c'], undefined, [nasty, 'y', 'z']))
       expect(lines(req).filter((x) => x.startsWith('### Requirement '))).toHaveLength(3)

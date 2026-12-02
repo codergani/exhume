@@ -683,3 +683,176 @@ body {
   margin: 12px 0 0;
   color: var(--crypt-dim);
 }
+
+/* Projects */
+.projects {
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--crypt-panel);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.projects h3 {
+  margin: 0 0 8px;
+  color: var(--crypt-glow);
+  font-size: 16px;
+}
+.projects button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.project-form {
+  margin: 12px 0;
+}
+.project-list,
+.project-repos {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.project-list li,
+.project-repos li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.project-list li + li,
+.project-repos li + li {
+  border-top: 1px solid var(--crypt-line);
+}
+.project-list button,
+.project-repos button,
+.project-actions button {
+  margin: 0 8px 0 0;
+  color: var(--crypt-text);
+  background: transparent;
+  border: 1px solid var(--crypt-line);
+}
+.project-open {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--crypt-line);
+}
+.project-idea {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.project-tag {
+  padding: 0 8px;
+  color: var(--crypt-dying);
+  border: 1px solid var(--crypt-dying);
+  border-radius: 2px;
+}
+.project-note,
+.project-count,
+.project-thinking {
+  margin: 8px 0;
+  color: var(--crypt-dim);
+}
+.project-error {
+  margin: 8px 0;
+  color: var(--crypt-dead);
+}
+.project-stale {
+  margin: 8px 0;
+  color: var(--crypt-dying);
+}
+.project-answer {
+  margin: 8px 0 0;
+  padding: 12px;
+  font: inherit;
+  color: var(--crypt-text);
+  background: var(--crypt-bg);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.project-disclaimer {
+  margin: 4px 0 8px;
+  color: var(--crypt-dim);
+}
+.projects fieldset {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.projects legend {
+  padding: 0 6px;
+  color: var(--crypt-dim);
+}
+.projects fieldset label {
+  display: block;
+  margin: 4px 0;
+  color: var(--crypt-text);
+  overflow-wrap: anywhere;
+}
+.projects input[type='checkbox'] {
+  margin-right: 8px;
+  accent-color: var(--crypt-glow);
+}
+.projects input[type='text'],
+.projects textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--crypt-text);
+  background: var(--crypt-bg);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.projects textarea {
+  min-height: 72px;
+}
+.projects button:focus-visible,
+.projects input:focus-visible,
+.projects textarea:focus-visible {
+  outline: 2px solid var(--crypt-glow);
+  outline-offset: 2px;
+}
+
+/* Print: only the open project's name, idea, repos and answer with its disclaimer. */
+@media print {
+  body.printing-project * {
+    visibility: hidden;
+  }
+  body.printing-project .print-project,
+  body.printing-project .print-project * {
+    visibility: visible;
+  }
+  body.printing-project .print-project button {
+    display: none;
+  }
+  body.printing-project .print-project {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    color: #000;
+    background: #fff;
+  }
+  body.printing-project .print-project * {
+    color: #000;
+    background: #fff;
+    text-shadow: none;
+  }
+  body.printing-project {
+    background: #fff;
+  }
+  body.printing-project .exhume::after {
+    display: none;
+  }
+}
