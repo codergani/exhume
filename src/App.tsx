@@ -32,6 +32,7 @@ import type { CaseFile } from './lib/caseFile'
 import { ErrorBanner } from './ui/ErrorBanner'
 import { ExportButtons } from './ui/ExportButtons'
 import { CryptList } from './ui/CryptList'
+import { AskCrypt } from './ui/AskCrypt'
 import { CryptLabel } from './ui/CryptLabel'
 import { SaveToCrypt } from './ui/SaveToCrypt'
 import { newEntryId, readCrypt, writeCrypt } from './ui/cryptStorage'
@@ -411,6 +412,7 @@ function App() {
           onExport={handleExportCrypt}
         />
       )}
+      {state.stage === 'IDLE' && <AskCrypt entries={crypt.entries} />}
 
       {lines.length > 0 &&
         !sample &&

@@ -1227,3 +1227,44 @@ describe('App my crypt', () => {
     expect(matching).toHaveLength(1)
   })
 })
+
+describe('App crypt advisor', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => localStorage.clear())
+
+  function entry(n: number): CryptEntry {
+    return {
+      id: `adv-${n}`,
+      owner: 'octocat',
+      repo: `repo-${n}`,
+      savedAt: new Date(Date.parse('2025-02-03T04:05:06.000Z') + n * 1000).toISOString(),
+      note: '',
+      vitals,
+      forks: { status: 'skipped' },
+      report,
+    }
+  }
+
+  function seed(entries: CryptEntry[]) {
+    localStorage.setItem(CRYPT_KEY, serializeCrypt(entries))
+  }
+
+  it('shows the advisor in IDLE with 2 entries', () => {
+    seed([entry(1), entry(2)])
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Ask about my crypt' })).not.toBeNull()
+  })
+
+  it('hides the advisor with 1 entry', () => {
+    seed([entry(1)])
+    render(<App />)
+    expect(screen.queryByText('Ask about my crypt')).toBeNull()
+  })
+
+  it('keeps exactly one button matching /exhume/i with 2 entries present', () => {
+    seed([entry(1), entry(2)])
+    render(<App />)
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
+  })
+})

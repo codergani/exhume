@@ -615,3 +615,71 @@ body {
   border-radius: 2px;
   overflow-wrap: anywhere;
 }
+
+.advisor {
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--crypt-panel);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.advisor fieldset {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.advisor legend {
+  padding: 0 6px;
+  color: var(--crypt-dim);
+}
+.advisor label {
+  display: block;
+  margin: 4px 0;
+  color: var(--crypt-text);
+  overflow-wrap: anywhere;
+}
+.advisor input[type='checkbox'] {
+  margin-right: 8px;
+  accent-color: var(--crypt-glow);
+}
+.advisor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--crypt-text);
+  background: var(--crypt-bg);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.advisor textarea:focus-visible,
+.advisor input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--crypt-glow);
+  outline-offset: 2px;
+}
+.advisor-count {
+  margin: 4px 0 12px;
+  color: var(--crypt-dim);
+}
+.advisor-answer {
+  margin: 12px 0 0;
+  padding: 12px;
+  font: inherit;
+  color: var(--crypt-text);
+  background: var(--crypt-bg);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.advisor-error {
+  margin: 12px 0 0;
+  color: var(--crypt-dead);
+}
+.advisor-thinking {
+  margin: 12px 0 0;
+  color: var(--crypt-dim);
+}

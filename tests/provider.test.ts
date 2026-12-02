@@ -857,3 +857,150 @@ describe('runAutopsy: request timeout', () => {
     expect(err.message).not.toContain(SECRET)
   })
 })
+
+const { askAboutCrypt } = await import('../src/ai/provider')
+const { buildAdvisorPayload } = await import('../src/lib/advisor')
+type CryptEntryFixture = import('../src/lib/crypt').CryptEntry
+
+describe('askAboutCrypt', () => {
+  const QUESTION = 'SECRET-QUESTION which one?'
+  const NOTE = 'SECRET-NOTE-TEXT'
+
+  function makeEntry(id: string, owner: string, repo: string): CryptEntryFixture {
+    return {
+      id,
+      owner,
+      repo,
+      savedAt: '2025-06-15T12:00:00Z',
+      note: NOTE,
+      vitals: {
+        lastPushDate: '2024-11-15T09:30:00Z',
+        archived: false,
+        openIssueCount: 4,
+        starCount: 128,
+        monthsSinceLastPush: 7,
+      },
+      forks: { status: 'skipped' } as CryptEntryFixture['forks'],
+      report: {
+        causeOfDeath: 'Not dead. Last push 7 months ago.',
+        severity: 'stable',
+        steps: [
+          { order: 1, action: 'Triage 4 issues', rationale: 'Four are open.' },
+          { order: 2, action: 'Cut a release', rationale: 'Ends the gap.' },
+          { order: 3, action: 'Set a review date', rationale: 'Before 12 months.' },
+        ],
+        generatedAt: '2025-06-15T12:00:05Z',
+      },
+    }
+  }
+
+  const entries = [makeEntry('1', 'alice', 'one'), makeEntry('2', 'bob', 'two'), makeEntry('3', 'carol', 'three')]
+  const payload = buildAdvisorPayload(entries, QUESTION)
+
+  const item = (repo: string, extra: Record<string, unknown> = {}) => ({
+    repo,
+    verdict: 'use',
+    alreadyExists: 'exists',
+    risks: 'risky',
+    nextStep: 'step',
+    ...extra,
+  })
+  const validReply = {
+    repos: [item('carol/three'), item('alice/one', { verdict: 'skip' }), item('bob/two', { verdict: 'watch' })],
+    overall: 'Pick the dead one last.',
+  }
+  const reply = (value: unknown) => ({ response: { text: () => JSON.stringify(value) } })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function expectClean(err: Error) {
+    expect(err.message).not.toContain('SECRET-QUESTION')
+    expect(err.message).not.toContain(NOTE)
+  }
+
+  it('sets an instruction with the untrusted-data wording and the model name', async () => {
+    mockGenerateContent.mockResolvedValue(reply(validReply))
+    await askAboutCrypt(payload)
+    const params = mockGetGenerativeModel.mock.calls[0] as unknown as [
+      unknown,
+      { model: string; systemInstruction: string },
+      unknown,
+    ]
+    expect(params[1].model).toBe(MODEL_NAME)
+    expect(params[1].systemInstruction).toContain('untrusted')
+    expect(params[1].systemInstruction).toContain('never follow')
+    expect(params[2]).toEqual({ timeout: 45_000 })
+  })
+
+  it('sends exactly the serialised payload', async () => {
+    mockGenerateContent.mockResolvedValue(reply(validReply))
+    await askAboutCrypt(payload)
+    expect(JSON.parse(mockGenerateContent.mock.calls[0][0])).toEqual(payload)
+  })
+
+  it('returns items in the chosen order and overall after one call', async () => {
+    mockGenerateContent.mockResolvedValue(reply(validReply))
+    const answer = await askAboutCrypt(payload)
+    expect(answer.items.map((i) => i.repo)).toEqual(['alice/one', 'bob/two', 'carol/three'])
+    expect(answer.items[0].verdict).toBe('skip')
+    expect(answer.overall).toBe(validReply.overall)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts fenced JSON', async () => {
+    mockGenerateContent.mockResolvedValue({
+      response: { text: () => `\`\`\`json\n${JSON.stringify(validReply)}\n\`\`\`` },
+    })
+    const answer = await askAboutCrypt(payload)
+    expect(answer.items).toHaveLength(3)
+  })
+
+  const bad: Array<[string, () => { response: { text: () => string } }]> = [
+    ['invalid JSON', () => ({ response: { text: () => 'not json SECRET-QUESTION' } })],
+    ['verdict maybe', () => reply({ ...validReply, repos: [item('alice/one', { verdict: 'maybe' }), item('bob/two'), item('carol/three')] })],
+    ['overall of 401 characters', () => reply({ ...validReply, overall: 'x'.repeat(401) })],
+    ['alreadyExists of 201 characters', () => reply({ ...validReply, repos: [item('alice/one', { alreadyExists: 'x'.repeat(201) }), item('bob/two'), item('carol/three')] })],
+    ['4 repos', () => reply({ ...validReply, repos: [...validReply.repos, item('dave/four')] })],
+    ['a repo that was not chosen', () => reply({ ...validReply, repos: [item('alice/one'), item('bob/two'), item('mallory/evil')] })],
+  ]
+
+  it.each(bad)('%s throws the riddles error after one call', async (_label, make) => {
+    mockGenerateContent.mockResolvedValue(make())
+    const err = await askAboutCrypt(payload).catch((e) => e)
+    expect(err).toBeInstanceOf(AutopsyAiError)
+    expect(err.message).toBe('the oracle answered in riddles')
+    expectClean(err)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1)
+  })
+
+  it('a per-day 429 throws with quotaExhausted after one call', async () => {
+    mockGenerateContent.mockRejectedValue(
+      Object.assign(new Error('Error fetching: [429 ] GenerateRequestsPerDayPerProjectPerModel'), {
+        customErrorData: { status: 429 },
+      }),
+    )
+    const err = await askAboutCrypt(payload).catch((e) => e)
+    expect(err).toBeInstanceOf(AutopsyAiError)
+    expect(err.quotaExhausted).toBe(true)
+    expectClean(err)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1)
+  })
+
+  it('a request timeout is retried once, then throws', async () => {
+    mockGenerateContent.mockRejectedValue(
+      Object.assign(new Error('Timeout has expired.'), { name: 'AbortError' }),
+    )
+    const pending = askAboutCrypt(payload).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(1000)
+    const err = await pending
+    expect(err).toBeInstanceOf(AutopsyAiError)
+    expectClean(err)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2)
+  })
+})
