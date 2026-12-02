@@ -1,18 +1,8 @@
-import { CONTRIBUTING_URL, ISSUES_URL } from '../lib/project'
-
+/** The footer keeps the invitation; its links live in the SiteHeader. */
 export function ProjectFooter() {
   return (
     <footer className="project-footer">
-      <p>
-        Built with Kiro for Kiroween. Fork it, add a case file, open a PR.{' '}
-        <a href={CONTRIBUTING_URL} target="_blank" rel="noopener noreferrer">
-          Contributing guide
-        </a>{' '}
-        ·{' '}
-        <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer">
-          Issues
-        </a>
-      </p>
+      <p>Built with Kiro for Kiroween. Fork it, add a case file, open a PR.</p>
     </footer>
   )
 }

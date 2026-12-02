@@ -4,7 +4,8 @@ import { LICENSE_NAME, REPO_URL } from '../lib/project'
 
 type Props = { loadStars?: () => Promise<number | null> }
 
-export function ProjectBar({ loadStars = getStarCount }: Props) {
+export function ProjectBar({ loadStars: loadStarsProp }: Props) {
+  const loadStars = loadStarsProp ?? getStarCount
   const [count, setCount] = useState<number | null>(null)
 
   useEffect(() => {

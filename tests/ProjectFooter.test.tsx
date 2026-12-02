@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { ProjectFooter } from '../src/ui/ProjectFooter'
 
 describe('ProjectFooter', () => {
@@ -12,17 +12,10 @@ describe('ProjectFooter', () => {
     )
   })
 
-  it('links to the contributing guide and the issues page safely', () => {
-    render(<ProjectFooter />)
+  it('has no links: they live in the site header', () => {
+    const { container } = render(<ProjectFooter />)
 
-    const guide = screen.getByRole('link', { name: 'Contributing guide' })
-    const issues = screen.getByRole('link', { name: 'Issues' })
-    expect(guide.getAttribute('href')).toBe('https://github.com/codergani/exhume/blob/main/CONTRIBUTING.md')
-    expect(issues.getAttribute('href')).toBe('https://github.com/codergani/exhume/issues')
-    for (const a of [guide, issues]) {
-      expect(a.getAttribute('target')).toBe('_blank')
-      expect(a.getAttribute('rel')).toBe('noopener noreferrer')
-    }
+    expect(container.querySelectorAll('a')).toHaveLength(0)
   })
 
   it('contains no img or svg element', () => {

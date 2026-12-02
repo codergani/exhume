@@ -1358,3 +1358,22 @@ describe('App projects', () => {
     expect(matching).toHaveLength(0)
   })
 })
+
+describe('App site header', () => {
+  it('shows one header with the title and every project link, and the footer has none', () => {
+    render(<App />)
+    const headers = screen.getAllByRole('banner')
+    expect(headers).toHaveLength(1)
+    for (const name of ['★ Star on GitHub', 'Contributing guide', 'Issues', 'License']) {
+      expect(within(headers[0]).getByRole('link', { name })).not.toBeNull()
+    }
+    expect(within(headers[0]).getByRole('heading', { level: 1, name: 'EXHUME' })).not.toBeNull()
+    expect(within(screen.getByRole('contentinfo')).queryAllByRole('link')).toHaveLength(0)
+  })
+
+  it('keeps the header on the results screen and on a saved sample', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: /lanternworks\/lantern/ }))
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Contributing guide' })).not.toBeNull()
+  })
+})

@@ -40,7 +40,7 @@ import { newEntryId, readCrypt, writeCrypt } from './ui/cryptStorage'
 import { downloadTextFile } from './ui/download'
 import { addEntry, buildCryptExport, removeEntry, updateNote } from './lib/crypt'
 import type { CryptEntry } from './lib/crypt'
-import { ProjectBar } from './ui/ProjectBar'
+import { SiteHeader } from './ui/SiteHeader'
 import { ProjectFooter } from './ui/ProjectFooter'
 import { progressLines, reportHeadings, reportLines } from './ui/lines'
 import { prefersReducedMotion } from './ui/motion'
@@ -375,8 +375,7 @@ function App() {
 
   return (
     <main className="exhume">
-      <h1>EXHUME</h1>
-      <ProjectBar />
+      <SiteHeader />
       <p className="tagline">Paste a dead repo. Get an autopsy and a plan to bring it back.</p>
 
       {state.stage === 'IDLE' && (

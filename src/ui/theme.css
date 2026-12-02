@@ -856,3 +856,42 @@ body {
     display: none;
   }
 }
+
+/* Site header: title on the left, project links on the right; wraps on narrow screens. */
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin: 0 0 12px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--crypt-line);
+}
+
+.site-header h1 {
+  margin: 0;
+}
+
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--crypt-dim);
+}
+
+.site-nav a {
+  color: var(--crypt-glow);
+}
+
+.site-nav .project-bar {
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .site-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
