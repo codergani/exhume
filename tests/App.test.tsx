@@ -16,6 +16,9 @@ import { runAutopsy } from '../src/ai/provider'
 import { fetchForks } from '../src/github/forks'
 import { fetchReadme } from '../src/github/readme'
 import type { ForkCandidate } from '../src/lib/forks'
+import { afterEach } from 'vitest'
+import { CRYPT_KEY, serializeCrypt } from '../src/lib/crypt'
+import type { CryptEntry } from '../src/lib/crypt'
 
 const fetchMock = vi.mocked(fetchRepoVitals)
 const autopsyMock = vi.mocked(runAutopsy)
@@ -923,6 +926,303 @@ describe('App spec export', () => {
     fireEvent.click(screen.getByRole('button', { name: /lanternworks\/lantern/ }))
     fireEvent.click(screen.getByRole('button', { name: /analyse another/i }))
     expect(exportButtons()).toBeNull()
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
+  })
+})
+
+describe('App start screen', () => {
+  const LIVE = 'magenta/magenta · live analysis'
+
+  it('shows the value prop', () => {
+    render(<App />)
+    expect(screen.getByText('Paste a dead repo. Get an autopsy and a plan to bring it back.')).not.toBeNull()
+  })
+
+  it('shows the examples in IDLE and hides them after starting an analysis', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Try an example' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: LIVE })).not.toBeNull()
+    expect(screen.getByRole('button', { name: /lanternworks\/lantern/ })).not.toBeNull()
+
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+
+    expect(screen.queryByRole('heading', { name: 'Try an example' })).toBeNull()
+    expect(screen.queryByRole('button', { name: LIVE })).toBeNull()
+    expect(screen.queryByRole('button', { name: /lanternworks\/lantern/ })).toBeNull()
+  })
+
+  it('the live button fills the URL input and starts an analysis of magenta/magenta', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    const input = screen.getByLabelText(/repository url/i) as HTMLInputElement
+
+    fireEvent.click(screen.getByRole('button', { name: LIVE }))
+
+    expect(input.value).toBe('https://github.com/magenta/magenta')
+    expect(fetchMock).toHaveBeenCalledWith('magenta', 'magenta')
+    await screen.findByText(/Neglect and dependency rot/)
+  })
+
+  it('exactly one button matches /exhume/i in IDLE', () => {
+    render(<App />)
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
+  })
+})
+
+describe('App progress polish', () => {
+  it('collapses the progress into a closed details after results and keeps it in the DOM', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+
+    const summary = screen.getByText('analysis complete')
+    expect(summary.tagName).toBe('SUMMARY')
+    const details = summary.closest('details')
+    expect(details).not.toBeNull()
+    expect(details?.open).toBe(false)
+    expect(details?.contains(screen.getByRole('region', { name: 'Progress', hidden: true }))).toBe(true)
+  })
+
+  it('shows the full progress with a seconds counter while consulting', async () => {
+    let resolve: (r: typeof report) => void = () => {}
+    autopsyMock.mockReturnValue(new Promise<typeof report>((r) => (resolve = r)))
+    fetchMock.mockResolvedValue(vitals)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+
+    const line = await screen.findByText(/consulting the spirits/)
+    expect(line.closest('details')).toBeNull()
+    expect(screen.queryByText('analysis complete')).toBeNull()
+    expect(line.textContent).toContain('0s')
+
+    await new Promise((r) => setTimeout(r, 1100))
+    expect(screen.getByText(/consulting the spirits/).textContent).toContain('1s')
+
+    resolve(report)
+    await screen.findByText(/Neglect and dependency rot/)
+    expect(screen.getByText('analysis complete')).not.toBeNull()
+  })
+
+  it('ERROR_AI shows the full progress lines without the summary', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockRejectedValue(new AutopsyAiError('AI request failed: offline'))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+
+    await screen.findByRole('alert')
+    expect(screen.queryByText('analysis complete')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Progress' })).not.toBeNull()
+  })
+})
+
+describe('App my crypt', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => localStorage.clear())
+
+  const SAVED_AT = '2025-02-03T04:05:06.000Z'
+
+  function makeEntry(n: number, overrides: Partial<CryptEntry> = {}): CryptEntry {
+    return {
+      id: `entry-${n}`,
+      owner: 'octocat',
+      repo: 'hello-world',
+      savedAt: new Date(Date.parse(SAVED_AT) + n * 1000).toISOString(),
+      note: '',
+      vitals,
+      forks: { status: 'skipped' },
+      report,
+      ...overrides,
+    }
+  }
+
+  function seed(entries: CryptEntry[]) {
+    localStorage.setItem(CRYPT_KEY, serializeCrypt(entries))
+  }
+
+  function stored(): { entries: CryptEntry[] } {
+    return JSON.parse(localStorage.getItem(CRYPT_KEY) ?? '{"entries":[]}')
+  }
+
+  async function runToResults() {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+  }
+
+  const saveButton = () => screen.queryByRole('button', { name: 'Save to my crypt' })
+
+  it('saves from RESULTS with a note and lists it on the start screen', async () => {
+    await runToResults()
+    fireEvent.change(screen.getByLabelText(/note \(optional\)/i), { target: { value: 'worth saving' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save to my crypt' }))
+
+    expect(screen.getByText('laid to rest in your crypt.')).not.toBeNull()
+    expect(stored().entries).toHaveLength(1)
+    expect(stored().entries[0].note).toBe('worth saving')
+
+    fireEvent.click(screen.getByRole('button', { name: /analyse another/i }))
+    expect(screen.getByText('My crypt')).not.toBeNull()
+    expect(screen.getByText('stored in this browser only')).not.toBeNull()
+    expect(
+      screen.getByRole('button', { name: /^octocat\/hello-world · saved \d{4}-\d{2}-\d{2}$/ }),
+    ).not.toBeNull()
+  })
+
+  it('saves from FALLBACK', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockRejectedValue(new AutopsySchemaError({ bad: true }))
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/the spirits are silent/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to my crypt' }))
+
+    expect(screen.getByText('laid to rest in your crypt.')).not.toBeNull()
+    expect(stored().entries).toHaveLength(1)
+  })
+
+  it('has no Save button when the saved sample is open', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: /lanternworks\/lantern/ }))
+
+    expect(screen.getByRole('note')).not.toBeNull()
+    expect(saveButton()).toBeNull()
+  })
+
+  it('saving leaves exactly one report on screen, and none after Analyse another', async () => {
+    await runToResults()
+    fireEvent.click(screen.getByRole('button', { name: 'Save to my crypt' }))
+    expect(screen.getAllByRole('region', { name: /^autopsy report/i })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: /analyse another/i }))
+    expect(screen.queryAllByRole('region', { name: /^autopsy report/i })).toHaveLength(0)
+  })
+
+  it('opening a crypt entry shows it from storage and makes no network or AI call', async () => {
+    await runToResults()
+    fireEvent.click(screen.getByRole('button', { name: 'Save to my crypt' }))
+    fireEvent.click(screen.getByRole('button', { name: /analyse another/i }))
+    const counts = [fetchMock, forksMock, readmeMock, autopsyMock].map((m) => m.mock.calls.length)
+
+    fireEvent.click(screen.getByRole('button', { name: /^octocat\/hello-world · saved / }))
+
+    expect(screen.getByText(/saved in your crypt/)).not.toBeNull()
+    expect(screen.getByText('831')).not.toBeNull()
+    const regions = await screen.findAllByRole('region', { name: /^autopsy report/i })
+    expect(regions).toHaveLength(1)
+    expect(regions[0].textContent ?? '').toContain('Neglect and dependency rot')
+    expect(screen.queryByRole('region', { name: /readme/i })).toBeNull()
+    expect(saveButton()).toBeNull()
+    expect([fetchMock, forksMock, readmeMock, autopsyMock].map((m) => m.mock.calls.length)).toEqual(counts)
+  })
+
+  it('edits a note and shows and stores the new text', () => {
+    seed([makeEntry(1, { note: 'old note' })])
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note octocat/hello-world' }))
+    fireEvent.change(screen.getByLabelText('Note for octocat/hello-world'), {
+      target: { value: 'new note' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
+
+    expect(screen.getByText('new note')).not.toBeNull()
+    expect(screen.queryByText('old note')).toBeNull()
+    expect(stored().entries[0].note).toBe('new note')
+  })
+
+  it('deletes an entry from the list and from storage', () => {
+    seed([makeEntry(1), makeEntry(2, { owner: 'alice', repo: 'widget' })])
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete alice/widget' }))
+
+    expect(screen.queryByRole('button', { name: /^alice\/widget · saved / })).toBeNull()
+    expect(screen.getByRole('button', { name: /^octocat\/hello-world · saved / })).not.toBeNull()
+    expect(stored().entries.map((e) => e.id)).toEqual(['entry-1'])
+  })
+
+  it('Export my crypt triggers exactly one download', () => {
+    const originalCreate = URL.createObjectURL
+    const originalRevoke = URL.revokeObjectURL
+    URL.createObjectURL = vi.fn(() => 'blob:x') as unknown as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      seed([makeEntry(1)])
+      render(<App />)
+      fireEvent.click(screen.getByRole('button', { name: 'Export my crypt' }))
+      expect(clickSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      URL.createObjectURL = originalCreate
+      URL.revokeObjectURL = originalRevoke
+      clickSpy.mockRestore()
+    }
+  })
+
+  it('a full crypt shows the full line and keeps 20 entries', async () => {
+    seed(Array.from({ length: 20 }, (_, i) => makeEntry(i + 1)))
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to my crypt' }))
+
+    expect(screen.getByText('your crypt is full (20 of 20). delete an entry first.')).not.toBeNull()
+    expect(stored().entries).toHaveLength(20)
+  })
+
+  it('ignores a corrupt stored value and still analyses', async () => {
+    localStorage.setItem(CRYPT_KEY, '{nope')
+    render(<App />)
+    expect(screen.queryByText('My crypt')).toBeNull()
+
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    submit('https://github.com/octocat/hello-world')
+
+    expect(await screen.findByText(/Neglect and dependency rot/)).not.toBeNull()
+  })
+
+  it('unavailable storage shows the line and analysis still works', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('denied')
+      },
+    })
+    try {
+      render(<App />)
+      expect(screen.getByText('this browser will not keep a crypt; the app still works.')).not.toBeNull()
+
+      fetchMock.mockResolvedValue(vitals)
+      autopsyMock.mockResolvedValue(report)
+      submit('https://github.com/octocat/hello-world')
+
+      expect(await screen.findByText(/Neglect and dependency rot/)).not.toBeNull()
+    } finally {
+      if (original) Object.defineProperty(window, 'localStorage', original)
+      else delete (window as unknown as Record<string, unknown>).localStorage
+    }
+  })
+
+  it('exactly one button matches /exhume/i in IDLE with entries present', () => {
+    seed([makeEntry(1), makeEntry(2)])
+    render(<App />)
+
     const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
     expect(matching).toHaveLength(1)
   })

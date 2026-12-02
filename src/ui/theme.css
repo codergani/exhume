@@ -8,6 +8,7 @@
   --crypt-dead: #ff8a8a;
   --crypt-dying: #ffc66b;
   --crypt-alive: #7dffa8;
+  --crypt-hibernating: #8fb4ff;
 }
 
 body {
@@ -159,7 +160,7 @@ body {
 
 .vitals dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 12px;
   margin: 0;
 }
@@ -207,11 +208,13 @@ body {
 }
 
 .badge {
-  padding: 2px 10px;
-  border: 1px solid currentColor;
+  display: inline-block;
+  padding: 4px 14px;
+  border: 2px solid currentColor;
   border-radius: 2px;
-  font-size: 16px;
-  letter-spacing: 2px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 4px;
 }
 
 .badge-dead {
@@ -278,7 +281,7 @@ body {
 }
 
 .badge-hibernating {
-  color: var(--crypt-dim);
+  color: var(--crypt-hibernating);
 }
 
 .readme {
@@ -404,4 +407,211 @@ body {
 .export-note {
   margin: 8px 0 0;
   color: var(--crypt-dim);
+}
+
+.examples {
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--crypt-panel);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+
+.examples h2 {
+  margin: 0 0 8px;
+}
+
+.examples .cases {
+  margin: 8px 0 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.example-live {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--crypt-text);
+  background: transparent;
+  border: 1px solid var(--crypt-line);
+}
+
+.example-live:focus-visible {
+  outline: 2px solid var(--crypt-glow);
+  outline-offset: 2px;
+}
+
+.cases h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  color: var(--crypt-dim);
+}
+
+.progress-done {
+  margin: 16px 0;
+}
+.progress-done summary {
+  color: var(--crypt-dim);
+  cursor: pointer;
+  white-space: nowrap;
+  list-style: revert;
+}
+.progress-done summary:focus-visible {
+  outline: 2px solid var(--crypt-glow);
+  outline-offset: 2px;
+}
+
+/* Layout safety: long URLs and tokens wrap instead of forcing horizontal scroll. */
+.exhume {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.terminal,
+.readme-text,
+.forks li,
+.sample-label,
+.error-banner,
+.input-error {
+  overflow-wrap: anywhere;
+}
+
+/* Report: same <pre>, more room. Per-line styling is not possible (one text node). */
+.terminal[aria-label^='Autopsy report'] {
+  padding: 20px 20px 20px 24px;
+  line-height: 1.6;
+  color: var(--crypt-text);
+  border-left: 4px solid var(--crypt-glow);
+}
+
+/* Focus: every control gets a visible outline. */
+.exhume button:focus-visible,
+.exhume input:focus-visible,
+.exhume a:focus-visible,
+.exhume summary:focus-visible,
+.exhume [tabindex]:focus-visible,
+.cases button:focus-visible,
+.example-live:focus-visible,
+.export button:focus-visible {
+  outline: 2px solid var(--crypt-glow);
+  outline-offset: 2px;
+}
+
+/* The banner is dark red; its own text colour gives the outline strong contrast. */
+.exhume .error-banner button:focus-visible,
+.exhume .error-banner a:focus-visible {
+  outline: 2px solid #ffd0d0;
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .exhume {
+    padding: 16px 12px 48px;
+  }
+
+  .exhume h1 {
+    font-size: 28px;
+    letter-spacing: 3px;
+  }
+
+  .exhume form input {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+
+  .exhume form button {
+    width: 100%;
+  }
+
+  .project-bar,
+  .project-footer {
+    flex-wrap: wrap;
+  }
+
+  .vitals dl {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
+  .cases button,
+  .example-live,
+  .export button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* My crypt */
+.crypt {
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--crypt-panel);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.crypt h2 {
+  margin: 0 0 8px;
+}
+.crypt ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.crypt li {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.crypt button {
+  display: inline-block;
+  margin: 4px 8px 0 0;
+  font: inherit;
+  color: var(--crypt-text);
+  background: transparent;
+  border: 1px solid var(--crypt-line);
+}
+.crypt button:focus-visible,
+.crypt textarea:focus-visible,
+.crypt-save input:focus-visible {
+  outline: 2px solid var(--crypt-glow);
+  outline-offset: 2px;
+}
+.crypt textarea,
+.crypt-save input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0;
+  font: inherit;
+  color: var(--crypt-text);
+  background: var(--crypt-bg);
+  border: 1px solid var(--crypt-line);
+}
+.crypt-save {
+  margin: 16px 0;
+}
+.crypt-local {
+  margin: 0 0 8px;
+  color: var(--crypt-dim);
+}
+.crypt-note {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.crypt-note-line {
+  margin: 8px 0 0;
+  color: var(--crypt-dim);
+}
+.crypt-label {
+  margin: 16px 0;
+  padding: 8px 12px;
+  color: var(--crypt-text);
+  background: var(--crypt-panel);
+  border: 1px solid var(--crypt-hibernating);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
 }

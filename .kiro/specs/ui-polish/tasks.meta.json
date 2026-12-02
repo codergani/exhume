@@ -1,0 +1,60 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Vitals badge, number formatting, colours and contrast test": [
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796120603711
+      },
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121546733
+      }
+    ],
+    "2. Start screen: value prop, examples and App wiring": [
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121584661
+      },
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121698508
+      }
+    ],
+    "3. Progress: elapsed seconds and collapse": [
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121711039
+      },
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121839372
+      }
+    ],
+    "4. Report CSS, responsive and focus styles": [
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121851094
+      },
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121968937
+      }
+    ],
+    "5. Checkpoint - ui polish is shippable": [
+      {
+        "executionId": "e77492cc-31d0-47b9-8675-2cd420d12e42",
+        "chatSessionId": "sess_dda9c464-f6ce-4848-9182-4d1adddb7c67",
+        "timestamp": 1796121991040
+      }
+    ]
+  }
+}

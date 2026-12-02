@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { FormEvent } from 'react'
 import './ui/theme.css'
 import type { AppState } from './appState'
@@ -23,16 +24,25 @@ import { TerminalOutput } from './ui/TerminalOutput'
 import { VitalsPanel } from './ui/VitalsPanel'
 import { ForksPanel } from './ui/ForksPanel'
 import { ReadmePanel } from './ui/ReadmePanel'
-import { CaseFileList } from './ui/CaseFileList'
+import { ExampleRow } from './ui/ExampleRow'
+import { LIVE_EXAMPLE_URL } from './ui/examples'
 import { SampleLabel } from './ui/SampleLabel'
 import { savedCases } from './cases'
 import type { CaseFile } from './lib/caseFile'
 import { ErrorBanner } from './ui/ErrorBanner'
 import { ExportButtons } from './ui/ExportButtons'
+import { CryptList } from './ui/CryptList'
+import { CryptLabel } from './ui/CryptLabel'
+import { SaveToCrypt } from './ui/SaveToCrypt'
+import { newEntryId, readCrypt, writeCrypt } from './ui/cryptStorage'
+import { downloadTextFile } from './ui/download'
+import { addEntry, buildCryptExport, removeEntry, updateNote } from './lib/crypt'
+import type { CryptEntry } from './lib/crypt'
 import { ProjectBar } from './ui/ProjectBar'
 import { ProjectFooter } from './ui/ProjectFooter'
 import { progressLines, reportHeadings, reportLines } from './ui/lines'
 import { prefersReducedMotion } from './ui/motion'
+import { useElapsedSeconds } from './ui/useElapsedSeconds'
 
 const INVALID_URL_MESSAGE =
   'That is not a grave I recognise. Enter a GitHub repository URL, e.g. https://github.com/owner/repo'
@@ -141,6 +151,7 @@ function App() {
   const [state, setState] = useState<AppState>({ stage: 'IDLE' })
   const [url, setUrl] = useState('')
   const [inputError, setInputError] = useState<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   // Increments on every run and on reset, so results from an abandoned run are ignored.
   const runRef = useRef(0)
   // In-memory cache of GitHub vitals (unauthenticated API allows 60 requests/hour).
@@ -159,6 +170,11 @@ function App() {
 
   // Which repo the shown report belongs to, for the spec export. Null when idle.
   const [exportRepo, setExportRepo] = useState<{ owner: string; repo: string } | null>(null)
+
+  // Saved reports live in localStorage; read once on first render.
+  const [crypt, setCrypt] = useState(() => readCrypt())
+  // Set while a crypt entry is shown; null otherwise.
+  const [cryptView, setCryptView] = useState<{ savedAt: string } | null>(null)
 
   async function consult(
     vitals: RepoVitals,
@@ -192,6 +208,7 @@ function App() {
     e.preventDefault()
     if (state.stage !== 'IDLE') return
     setSample(null)
+    setCryptView(null)
 
     const parsed = parseRepoUrl(url)
     if (!parsed) {
@@ -267,9 +284,74 @@ function App() {
     setState({ stage: 'RESULTS', vitals: c.vitals, depRot: SKIPPED_DEP_ROT, report: c.report })
   }
 
+  function handleSaveToCrypt(note: string): 'saved' | 'full' | 'unavailable' {
+    if (state.stage !== 'RESULTS' && state.stage !== 'FALLBACK') return 'unavailable'
+    if (!exportRepo) return 'unavailable'
+    if (!crypt.available) return 'unavailable'
+    const id = newEntryId()
+    const entry: CryptEntry = {
+      id,
+      owner: exportRepo.owner,
+      repo: exportRepo.repo,
+      savedAt: new Date().toISOString(),
+      note: '',
+      vitals: state.vitals,
+      forks: forkResult && forkResult.status !== 'unavailable' ? forkResult : { status: 'skipped' },
+      report: state.report,
+    }
+    const added = addEntry(crypt.entries, entry)
+    if (!added.ok) return 'full'
+    const next = updateNote(added.entries, id, note)
+    if (!writeCrypt(next)) {
+      setCrypt({ entries: crypt.entries, available: false })
+      return 'unavailable'
+    }
+    setCrypt({ entries: next, available: true })
+    return 'saved'
+  }
+
+  /** Opens a crypt entry straight into RESULTS. No network, AI or cache access. */
+  function handleOpenCryptEntry(e: CryptEntry) {
+    runRef.current++
+    setInputError(null)
+    setRestingToday(false)
+    setSample(null)
+    setCryptView({ savedAt: e.savedAt })
+    setForkResult(e.forks)
+    setReadmeResult(null)
+    setExportRepo({ owner: e.owner, repo: e.repo })
+    setState({
+      stage: 'RESULTS',
+      vitals: e.vitals,
+      depRot: skippedReport('saved in your crypt; not measured'),
+      report: e.report,
+    })
+  }
+
+  function commitCrypt(next: CryptEntry[]) {
+    if (writeCrypt(next)) setCrypt({ entries: next, available: true })
+  }
+
+  function handleSaveNote(id: string, note: string) {
+    commitCrypt(updateNote(crypt.entries, id, note))
+  }
+
+  function handleDeleteEntry(id: string) {
+    commitCrypt(removeEntry(crypt.entries, id))
+  }
+
+  function handleExportCrypt() {
+    downloadTextFile(
+      'exhume-crypt.json',
+      buildCryptExport(crypt.entries, new Date().toISOString()),
+      'application/json;charset=utf-8',
+    )
+  }
+
   function handleReset() {
     runRef.current++
     setSample(null)
+    setCryptView(null)
     setInputError(null)
     setForkResult(null)
     setReadmeResult(null)
@@ -278,19 +360,25 @@ function App() {
     setState({ stage: 'IDLE' })
   }
 
+  function runLiveExample() {
+    flushSync(() => setUrl(LIVE_EXAMPLE_URL))
+    formRef.current?.requestSubmit()
+  }
+
   const vitals = 'vitals' in state ? state.vitals : null
   const depLine = 'depRot' in state ? describeDepRot(state.depRot) : DEP_ROT_PENDING_LINE
-  const lines = progressLines(state.stage, depLine)
+  const elapsed = useElapsedSeconds(state.stage === 'CONSULTING')
+  const lines = progressLines(state.stage, depLine, elapsed)
   const finished = state.stage === 'RESULTS' || state.stage === 'FALLBACK'
 
   return (
     <main className="exhume">
       <h1>EXHUME</h1>
       <ProjectBar />
-      <p className="tagline">autopsy and resurrection plan for abandoned repositories</p>
+      <p className="tagline">Paste a dead repo. Get an autopsy and a plan to bring it back.</p>
 
       {state.stage === 'IDLE' && (
-        <form onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate>
           <label htmlFor="repo-url">Repository URL</label>
           <input
             id="repo-url"
@@ -310,13 +398,34 @@ function App() {
           {inputError}
         </p>
       )}
-      {state.stage === 'IDLE' && <CaseFileList cases={savedCases} onOpen={handleOpenCase} />}
-
-      {lines.length > 0 && !sample && (
-        <TerminalOutput lines={lines} typewriterActive={false} label="Progress" />
+      {state.stage === 'IDLE' && (
+        <ExampleRow cases={savedCases} onOpenCase={handleOpenCase} onLiveExample={runLiveExample} />
+      )}
+      {state.stage === 'IDLE' && (
+        <CryptList
+          entries={crypt.entries}
+          available={crypt.available}
+          onOpen={handleOpenCryptEntry}
+          onSaveNote={handleSaveNote}
+          onDelete={handleDeleteEntry}
+          onExport={handleExportCrypt}
+        />
       )}
 
+      {lines.length > 0 &&
+        !sample &&
+        !cryptView &&
+        (finished ? (
+          <details className="progress-done">
+            <summary>analysis complete</summary>
+            <TerminalOutput lines={lines} typewriterActive={false} label="Progress" />
+          </details>
+        ) : (
+          <TerminalOutput lines={lines} typewriterActive={false} label="Progress" />
+        ))}
+
       {sample && <SampleLabel capturedAt={sample.capturedAt} kind={sample.kind} />}
+      {cryptView && <CryptLabel savedAt={cryptView.savedAt} />}
 
       {vitals && <VitalsPanel vitals={vitals} status={classifyStatus(vitals)} />}
 
@@ -374,6 +483,13 @@ function App() {
           }}
         />
       )}
+
+      {(state.stage === 'RESULTS' || state.stage === 'FALLBACK') &&
+        sample === null &&
+        cryptView === null &&
+        exportRepo && (
+          <SaveToCrypt key={`save-${state.report.generatedAt}`} onSave={handleSaveToCrypt} />
+        )}
 
       {readmeResult && finished && <ReadmePanel result={readmeResult} savedExcerpt={sample !== null} />}
 

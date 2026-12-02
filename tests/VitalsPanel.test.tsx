@@ -53,3 +53,33 @@ describe('VitalsPanel status label', () => {
     expect(screen.getByText(status).className).toContain(`badge-${status.toLowerCase()}`)
   })
 })
+
+describe('VitalsPanel number formatting and badges', () => {
+  it('formats stars with a thousands separator', () => {
+    render(<VitalsPanel vitals={{ ...vitals, starCount: 19781 }} status="DEAD" />)
+    expect(screen.getByText('19,781')).not.toBeNull()
+  })
+
+  it('formats open issues with a thousands separator', () => {
+    render(<VitalsPanel vitals={{ ...vitals, openIssueCount: 1200 }} status="DEAD" />)
+    expect(screen.getByText('1,200')).not.toBeNull()
+  })
+
+  it('leaves numbers under 1000 unchanged', () => {
+    render(<VitalsPanel vitals={{ ...vitals, openIssueCount: 999, starCount: 7 }} status="DEAD" />)
+    expect(screen.getByText('999')).not.toBeNull()
+    expect(screen.getByText('7')).not.toBeNull()
+  })
+
+  it.each([
+    ['DEAD', 50, 'DEAD', 'badge-dead'],
+    ['DYING', 50, 'DYING', 'badge-dying'],
+    ['ALIVE', 1, 'ALIVE', 'badge-alive'],
+    ['ALIVE', 6, 'HIBERNATING', 'badge-hibernating'],
+  ] as const)('status %s at %i months shows %s with class %s', (status, months, text, cls) => {
+    render(<VitalsPanel vitals={{ ...vitals, monthsSinceLastPush: months }} status={status} />)
+    const badge = screen.getByText(text)
+    expect(badge.className).toContain('badge')
+    expect(badge.className).toContain(cls)
+  })
+})

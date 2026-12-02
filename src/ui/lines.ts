@@ -11,12 +11,17 @@ export const FALLBACK_MARKER =
 export function progressLines(
   stage: AppState['stage'],
   depRotLine: string = DEP_ROT_PENDING_LINE,
+  elapsedSeconds?: number,
 ): string[] {
+  const consulting =
+    stage === 'CONSULTING' && typeof elapsedSeconds === 'number'
+      ? `> consulting the spirits\u2026 ${elapsedSeconds}s`
+      : '> consulting the spirits\u2026'
   const LINES = [
     '> fetching vitals from GitHub\u2026',
     '> examining the remains\u2026',
     depRotLine,
-    '> consulting the spirits\u2026',
+    consulting,
   ]
   switch (stage) {
     case 'IDLE':

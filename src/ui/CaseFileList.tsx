@@ -12,7 +12,7 @@ export function CaseFileList({ cases, onOpen }: CaseFileListProps) {
 
   return (
     <section className="cases" aria-labelledby="cases-title">
-      <h2 id="cases-title">Saved case files</h2>
+      <h3 id="cases-title">Saved case files</h3>
       <ul>
         {cases.map((c) => {
           const label = statusLabel(classifyStatus(c.vitals), c.vitals.monthsSinceLastPush)

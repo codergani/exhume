@@ -40,4 +40,14 @@ describe('downloadTextFile', () => {
     expect(document.querySelector('a')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
-})
+
+  it('uses the given MIME type for the blob', () => {
+    const create = vi.fn<(blob: Blob) => string>(() => 'blob:y')
+    URL.createObjectURL = create as unknown as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    downloadTextFile('crypt.json', '{}', 'application/json;charset=utf-8')
+
+    expect(create.mock.calls[0][0].type).toBe('application/json;charset=utf-8')
+  })})

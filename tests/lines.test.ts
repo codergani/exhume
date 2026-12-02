@@ -145,3 +145,19 @@ describe('progressLines dependency rot line', () => {
     expect(progressLines('RESULTS')[3]).toBe('> consulting the spirits\u2026')
   })
 })
+
+describe('progressLines elapsed seconds', () => {
+  it.each([0, 12])('CONSULTING with %i appends the seconds to the consulting line', (n) => {
+    const lines = progressLines('CONSULTING', DEP_ROT_PENDING_LINE, n)
+    expect(lines[3]).toBe(`> consulting the spirits\u2026 ${n}s`)
+    expect(lines).toHaveLength(4)
+  })
+
+  it('CONSULTING without the argument is unchanged', () => {
+    expect(progressLines('CONSULTING')[3]).toBe('> consulting the spirits\u2026')
+  })
+
+  it('RESULTS with a number shows no seconds', () => {
+    expect(progressLines('RESULTS', DEP_ROT_PENDING_LINE, 5)[3]).toBe('> consulting the spirits\u2026')
+  })
+})

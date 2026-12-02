@@ -24,15 +24,15 @@ export function VitalsPanel({ vitals, status }: VitalsPanelProps) {
         </div>
         <div>
           <dt>Open issues</dt>
-          <dd>{vitals.openIssueCount}</dd>
+          <dd>{vitals.openIssueCount.toLocaleString('en-US')}</dd>
         </div>
         <div>
           <dt>Stars</dt>
-          <dd>{vitals.starCount}</dd>
+          <dd>{vitals.starCount.toLocaleString('en-US')}</dd>
         </div>
         <div>
           <dt>Months since push</dt>
-          <dd>{vitals.monthsSinceLastPush}</dd>
+          <dd>{vitals.monthsSinceLastPush.toLocaleString('en-US')}</dd>
         </div>
         <div>
           <dt>Status</dt>
