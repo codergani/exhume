@@ -30,7 +30,8 @@ Projects group repo snapshots under one idea. A pure module `src/lib/projects.ts
 | `src/ui/projectStorage.ts` | create | localStorage wrapper for `exhume.projects.v1`, `available` flag |
 | `src/ui/ProjectsPanel.tsx` | create | The whole feature's UI |
 | `src/ui/theme.css` | modify | `.projects`, `.project-*`, `@media print` rules |
-| `src/App.tsx` | modify | Render `<ProjectsPanel crypt={crypt.entries} />` after `<AskCrypt>` in IDLE |
+| `src/App.tsx` | modify | Render `<ProjectsPanel crypt={crypt.entries} />` after `<AskCrypt>` in IDLE (superseded by the routing addendum: rendered on the projects page only) |
+| `src/lib/route.ts`, `src/ui/SiteHeader.tsx` | create, modify | Routing addendum: `parseRoute`, `routeHash`; header links |
 | `tests/projects.test.ts`, `tests/projects.pbt.test.ts`, `tests/zip.test.ts`, `tests/projectExport.test.ts`, `tests/projectStorage.test.ts`, `tests/ProjectsPanel.test.tsx` | create | New tests |
 | `tests/provider.test.ts`, `tests/App.test.tsx` | modify | Appended tests only |
 
@@ -544,3 +545,230 @@ Error messages and any logging never include the Idea, the Question or a Note (P
 - `tests/App.test.tsx` (appended): the Project_Section (`New project` button) renders in IDLE directly after the crypt advisor panel, even with an empty crypt; App-level tests never press `Ask the crypt about this project`, since `../src/ai/provider` is mocked with only `runAutopsy` there. The existing `getAllByRole('button')` count-based `/exhume/i` assertions are re-checked: `New project`, `Download project (.zip)`, `Remove from project` and `Save as PDF` do not match `/exhume/i`, and `Download project (.zip)` does not match `/export/i` (the existing `queryByRole('button', { name: /export/i })` assertion in the `ERROR_GITHUB` test continues to find nothing, since the Projects panel is not rendered outside IDLE and its button text is "Download", not "Export").
 
 No existing test file is expected to need a changed assertion; if rendering the panel in IDLE shifts an existing `getAllByRole`/`queryByRole` count or order assumption, only that specific assertion is updated and the file and test name are listed in the final implementation summary, per Requirement 9.7.
+
+---
+
+## Addendum: Add a repo by URL and panel redesign (Requirements 10 and 11)
+
+### Overview of the addendum
+
+Two problems were found in a browser check. First, a repo could join a project only after it was analysed and saved to the crypt. Second, the open-project screen was a flat, unclear list. This addendum adds an `Add repo` row that analyses a pasted URL inside the project and adds the result as a snapshot, and redesigns the panel as cards plus a four-step numbered flow. Only presentation, the new analysis module and `ProjectsPanel` change. `src/lib/projects.ts`, `runAutopsy`, `askAboutCrypt`, `assessProject`, `AppState` and the main analysis flow stay unchanged.
+
+**Decisions:**
+- **Reuse, no duplication.** `findForks`, `findReadme` and `findDepRot` move unchanged from `src/App.tsx` to `src/ui/analysis.ts` and are imported back. `analyseForProject` composes them.
+- **`sourceId` prefix `url-`.** A URL_Snapshot gets `sourceId = 'url-' + newRepoId()`. The existing pattern `^[A-Za-z0-9-]{1,64}$` accepts it (4 + 36 = 40 characters), so the pure module is not changed. Crypt ids are UUIDs (hex and hyphens) or `<base36 time>-<counter>`, so a crypt id can never start with `url-` (`u` is not a hex digit, and the first base36 time segment has 8 characters). `offerableEntries` compares `sourceId` with crypt ids, so URL snapshots are never matched to a crypt entry.
+- **Feed `addRepo`.** `analyseForProject` returns a `CryptEntry`-shaped object (`id = 'url-…'`, `savedAt` = analysis time, `note = ''`, fork result `skipped` when forks were unavailable, as `SaveToCrypt` does). The panel passes it to the existing `addRepo(project, entry, newRepoId(), now)`. The object is never written to the crypt.
+- **AI failure never blocks an add.** Any `runAutopsy` error selects `buildFallbackReport` and sets `aiFailed: true`.
+- **Separate request ref.** Typing in the idea or question textarea increments the existing ask `requestRef` (`invalidate`). An add must survive that, so the add uses its own `addRef`. It increments only on open, close, delete and unmount, and the result is also checked against the project id.
+- **Disabled styling by class and attribute.** The Ask button gets the class `ask-disabled` when not ready, in addition to `disabled`, so tests can assert it in jsdom (no CSS is computed there).
+- **GitHub budget.** One add costs up to 4 unauthenticated GitHub requests plus npm registry calls (see Requirement 10 notes).
+
+### Architecture of the addendum
+
+| File | Status | Purpose |
+|---|---|---|
+| `src/ui/analysis.ts` | create | `findForks`, `findReadme`, `findDepRot` (moved unchanged), `analyseForProject` |
+| `src/App.tsx` | modify | Remove the three helpers, import them from `./ui/analysis`; nothing else |
+| `src/ui/ProjectsPanel.tsx` | modify | Add_Repo_Row, cards, four flow steps, checklist, export row |
+| `src/ui/theme.css` | modify | Cards, chips, steps, checklist, global disabled style, 360 px rules |
+| `tests/analysis.test.ts` | create | `analyseForProject` with injected dependencies |
+| `tests/ProjectsPanel.test.tsx` | modify | Updated and new tests |
+| `tests/App.test.tsx` | modify | One appended test |
+| `tests/contrast.test.ts` | modify | Disabled text contrast check |
+
+```mermaid
+flowchart TD
+    A[Add repo pressed] --> B{parseRepoUrl}
+    B -->|invalid| L1[line: not a GitHub repository URL]
+    B -->|ok| C[fetchRepoVitals]
+    C -->|rate limit| L2[line: ledger sealed until time]
+    C -->|404| L3[line: no such grave]
+    C -->|other| L4[line: could not reach GitHub]
+    C -->|vitals| D{classifyStatus}
+    D -->|DEAD or DYING| E[findForks]
+    D -->|ALIVE| F[forks skipped]
+    E --> G[findDepRot]
+    F --> G
+    G --> H[runAutopsy once, no README]
+    H -->|ok| I[entry with AI report]
+    H -->|any error| J[buildFallbackReport, aiFailed true]
+    I --> K[addRepo to project, persist]
+    J --> K
+```
+
+### Components and interfaces of the addendum
+
+#### `src/ui/analysis.ts`
+
+```typescript
+export async function findForks(owner: string, repo: string, vitals: RepoVitals): Promise<ForkResult>
+export async function findReadme(owner: string, repo: string): Promise<ReadmeResult>
+export async function findDepRot(owner: string, repo: string): Promise<{ report: DepRotReport; cacheable: boolean }>
+
+export interface AnalyseDeps {
+  fetchRepoVitals: typeof fetchRepoVitals
+  fetchForks: typeof fetchForks
+  fetchDepRot: typeof fetchDepRot
+  runAutopsy: typeof runAutopsy
+  now: () => Date
+  newId: () => string // returns the id WITHOUT the prefix; analyseForProject adds 'url-'
+}
+
+export type AnalyseResult =
+  | { ok: true; entry: CryptEntry; aiFailed: boolean }
+  | { ok: false; reason: 'invalid-url' | 'rate-limit' | 'not-found' | 'network'; line: string }
+
+export async function analyseForProject(
+  owner: string,
+  repo: string,
+  deps?: Partial<AnalyseDeps>,
+): Promise<AnalyseResult>
+```
+
+- `findForks`, `findReadme` and `findDepRot` keep their bodies, messages and constants (`README_MISSING_MESSAGE`) byte-for-byte. The module imports the same `fetchForks`, `fetchReadme` and `fetchDepRot` that `App.tsx` imported. Because the three helpers call the module-level imports, `tests/App.test.tsx` mocks of `../src/github/forks` and `../src/github/readme` keep working.
+- `analyseForProject` merges `deps` over the defaults inside the function body (lazy), never at module scope, so importing it while `../src/ai/provider` is mocked with only `runAutopsy` does not throw. Steps: `fetchRepoVitals` (typed failure mapping below), `classifyStatus(vitals) === 'ALIVE'` gives `{ status: 'skipped' }`, otherwise `findForks`; then `fetchDepRot` through the same catch-all logic as `findDepRot`, but with the injected `fetchDepRot` (so the function takes the dependency-rot step from `deps` and keeps the `skippedReport` messages of `findDepRot`); then `runAutopsy(vitals, depRot, buildForkSummary(forks, now()))` inside try/catch; on any error `buildFallbackReport(vitals, depRot, summary)` and `aiFailed: true`.
+- Dependency injection detail: `findForks` and `findDepRot` stay exported with their original two or three parameters. `analyseForProject` implements the injected variants with a small private helper that takes the dependency as an argument, and the exported functions call the same helper with the real dependency, so behaviour cannot drift.
+- Failure mapping from `fetchRepoVitals`: `GitHubRateLimitError` gives `reason: 'rate-limit'` and the line `the GitHub ledger is sealed until ${resetAt.toLocaleTimeString()}; try again after then.` (`the GitHub ledger is sealed; try again after a while.` when `resetAt` is an invalid date); `GitHubNotFoundError` gives `reason: 'not-found'` and `no such grave: ${owner}/${repo} was not found.`; anything else gives `reason: 'network'` and `could not reach GitHub; try again in a moment.`. An invalid URL is detected by the panel through `parseRepoUrl` before the call, with the line `that is not a GitHub repository URL.`; `'invalid-url'` exists in the type for completeness and for the panel to reuse one result type.
+- The returned `entry` is `{ id: 'url-' + newId(), owner, repo, savedAt: now().toISOString(), note: '', vitals, forks: forks.status === 'unavailable' ? { status: 'skipped' } : forks, report }`. The function wraps every step in try/catch and never throws.
+- Defaults: `now = () => new Date()`, `newId = newRepoId` from `projectStorage.ts`.
+
+#### `src/ui/ProjectsPanel.tsx`
+
+```typescript
+interface ProjectsPanelProps {
+  cryptEntries: CryptEntry[]
+  ask?: (payload: ProjectPayload) => Promise<Assessment>
+  analyse?: (owner: string, repo: string) => Promise<AnalyseResult> // default: analyseForProject, resolved lazily
+  download?: ...
+  print?: ...
+}
+```
+
+New state: `urlDraft: string`, `adding: { owner: string; repo: string } | null`, `addLine: string | null`, `addRef` (number ref). `handleAddUrl(project)`:
+1. `parseRepoUrl(urlDraft)`; invalid sets `addLine` to the invalid line and returns without a call.
+2. If `!canAddRepo(project.repos.length)` return. Otherwise set `adding`, clear `addLine`, `const id = ++addRef.current`.
+3. `const result = await (analyse ?? analyseForProject)(owner, repo)`.
+4. If `addRef.current !== id` or the project is missing in `projectsRef.current` return (late result ignored, Requirement 10.14). Always clear `adding` for the current id.
+5. On `ok: false` set `addLine` to `result.line`. On `ok: true` call `addRepo(latest, result.entry, newRepoId(), nowIso)`; on success `invalidate()`, `commit(...)`, clear `urlDraft`, and set `addLine` to the AI-failure line when `result.aiFailed`. A `full` or `duplicate` rejection sets the limit line or no line (a duplicate id cannot occur because the id is fresh).
+
+`handleOpen`, `handleClose` and `handleDelete` increment `addRef` and clear `adding`, `addLine` and `urlDraft`.
+
+Layout of the open project (one `<div className="project-open print-project">`):
+
+```
+Header row:   <h3>{name}</h3>                         [Edit] [Close]
+Step 1:       <section aria-labelledby=…><h4>1. Repos (n of 10)</h4>
+                members list: owner/repo [STATUS] saved YYYY-MM-DD [duplicate] [Remove]
+                duplicate count lines
+                Add_Repo_Row: <label>GitHub repo URL</label><input/> [Add repo]
+                  addLine / "exhuming owner/repo…" / limit line
+                <fieldset><legend>Add repos from your crypt</legend>…</fieldset>   (only when offered.length > 0)
+                or the "or analyse a repo on the start screen…" line (only when cryptEntries.length === 0)
+Step 2:       <h4>2. Your idea</h4> <div class="step-line"><label>Your idea</label><span class="project-count">n/1000</span></div><textarea/>
+Step 3:       <h4>3. Ask the crypt</h4> question label + n/300 + textarea
+              <ul class="checklist"><li>✓ two or more repos</li><li>✗ an idea</li></ul>
+              <button class="ask-disabled?">Ask the crypt about this project</button>
+              aria-live region: thinking line / error line
+Step 4:       <h4>4. Answer</h4> stale line, answered line, <pre class="project-answer">, Disclaimer — or "no answer yet."
+Export row:   only when repos.length > 0: <div class="project-export" aria-label="Take it with you"> [Download project (.zip)] [Save as PDF]
+```
+
+The `Edit` form edits the name only (`mode: 'edit'` keeps the `Name` input and drops the `Idea` input; `updateProject` is called with the current idea). The `New project` form keeps both fields. The `Take it with you` row sits outside `print-project` content that the print stylesheet shows, and the print rule already hides buttons.
+
+Project list as cards: `<ul className="project-list">` with `<li className="project-card">` holding `<span className="project-name">`, `<span className="project-preview">` (CSS: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`), chips `<span className="chip">n of 10 repos</span>` and `<span className="chip chip-status">no answer yet | answered YYYY-MM-DD | stale</span>`, then buttons `Open` (`aria-label="Open project <name>"`) and `Delete` (`aria-label="Delete project <name>"`). `isStale` decides the chip. The count chip text stays `n of 10 repos` so Requirement 1.9 still holds. The `New project` button moves into a `<div className="projects-header">` with the heading.
+
+#### `src/ui/theme.css`
+
+- `.projects-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }`.
+- Cards: `.project-card` with border, padding, grid layout; `.project-preview` with ellipsis; `.chip` with border, small radius, dim text on `--crypt-panel`.
+- Steps: `.project-step` with a top border and spacing, `.project-step h4` in the glow colour; `.step-line { display: flex; justify-content: space-between; }`.
+- Checklist: `.checklist li.ok { color: var(--crypt-alive) }`, `li.missing { color: var(--crypt-dying) }`; the glyph carries the meaning, so colour is not the only signal.
+- Global disabled style: `.exhume button:disabled, .projects button:disabled { opacity: 0.6; cursor: not-allowed; }` with the disabled colours defined in new variables `--crypt-disabled-text` and `--crypt-disabled-bg` (both hex, so `tests/contrast.test.ts` can read them). `.ask-disabled` adds dim colours with the same variables. Enabled styles are untouched, so the rule is only `:disabled`.
+- 360 px: inside the existing small-viewport media query, `.project-card` stacks to one column, `.project-open input, textarea { max-width: 100% }`, long labels wrap with `overflow-wrap: anywhere`, and `.add-repo-row` wraps its input and button.
+
+### Data models of the addendum
+
+No new stored fields. A URL_Snapshot is a normal Project_Repo with `sourceId` of the form `url-<uuid>`, `note: ''`, and `savedAt` equal to the analysis time. `Project_Store` version stays 1.
+
+### Error handling of the addendum
+
+| Failure | Line |
+|---|---|
+| URL rejected by `parseRepoUrl` | `that is not a GitHub repository URL.` |
+| Rate limit on vitals | `the GitHub ledger is sealed until <time>; try again after then.` |
+| Repo not found | `no such grave: owner/repo was not found.` |
+| Other GitHub or network failure | `could not reach GitHub; try again in a moment.` |
+| Forks or dependency step fails | Not an error: `findForks` and `findDepRot` return unavailable or skipped results as in the main flow |
+| `runAutopsy` fails (any reason) | Snapshot added with the fallback report; `added with instrument readings only; the spirits did not answer.` |
+| Project closed or deleted before the result | Result ignored, no line |
+| Project already holds 10 repos | `Add repo` disabled; `ten repos is the limit for one project.` |
+
+Each line is a text node in a `<p className="project-note">` (or `project-error` for failures). No ARIA role `alert`.
+
+### Correctness properties of the addendum
+
+Property-based testing does not add value here: `analyseForProject` is an orchestration of I/O steps, and the new UI is layout. The spec keeps exactly one fast-check test (Property 18). The new behaviour is covered by example tests with injected dependencies (Requirement 10 criteria 3 to 12 and 17 to 18) and component tests (criteria 1, 2, 13 to 16, 20, and Requirement 11).
+
+### Testing strategy of the addendum
+
+- `tests/analysis.test.ts` (no `vi.mock`, dependencies injected, fixed clock and id): valid DEAD repo gives an entry with the AI report, living forks and `aiFailed: false`; `fetchForks` and `runAutopsy` called once, `runAutopsy` receives no 4th argument; ALIVE repo gives `forks: { status: 'skipped' }` and `fetchForks` not called; `runAutopsy` rejecting with quota, timeout and schema errors each gives the fallback report and `aiFailed: true`; `fetchRepoVitals` rejecting with `GitHubNotFoundError`, `GitHubRateLimitError` (valid and invalid date) and a plain `Error` gives the typed failures and lines; `fetchDepRot` and `fetchForks` rejecting do not fail the analysis; the function never rejects; `entry.id` starts with `url-` and matches `^[A-Za-z0-9-]{1,64}$`; `savedAt` equals the injected clock; `note` is `''`.
+- `tests/ProjectsPanel.test.tsx`: injected `analyse` (and `ask`). New tests: add by URL success (member row, `updatedAt`, persisted snapshot with `sourceId` starting `url-`, crypt storage untouched, input cleared); invalid URL (no `analyse` call); 404, rate limit and network lines; AI-failure line with the snapshot added; limit reached (button disabled with the limit line); same repo twice gives two `duplicate` tags; a late result is ignored after `Close`; the progress line `exhuming owner/repo…` and the disabled button while running; checklist states for 0, 1 and 2 repos and an empty idea; the Ask button has class `ask-disabled` when not ready and not when ready; the export row is absent with zero repos and present with one; step headings in order; the empty-crypt line; the fieldset hidden when no entries are offered. A reload test checks a URL_Snapshot is read back.
+- `tests/contrast.test.ts`: new case reads `--crypt-disabled-text`, `--crypt-disabled-bg` and the disabled opacity from `theme.css`, blends the text with the background by the opacity, and expects at least 3:1.
+- `tests/App.test.tsx`: one appended test (empty crypt, create a project, add a repo by URL with the existing mocks, `runAutopsy` called once, exactly one button matches `/exhume/i`). `fetchDepRot` is not mocked in that file; the real call may fail and then follows the skipped dependency path, which is accepted.
+- Existing assertions expected to change (to be listed in the final summary): `Edit project` and `Close project` button names (now `Edit`, `Close`); `Remove from project owner/repoN` (now `Remove owner/repoN from project`); `owner/repo1 · saved 2025-02-01` text (now label, badge and date elements); `save more reports to your crypt to add them here.` assertions (fieldset hidden instead); `add at least two repos and describe your idea.` assertions (checklist lines instead); the `Edit` flow that edits the Idea in the edit form (the idea now changes through the step 2 textarea); `Download project (.zip)` and `Save as PDF` tests that run with zero repos (now need one repo).
+
+## Addendum: Separate Projects page (Requirement 12)
+
+### Overview of the routing addendum
+
+Projects move off the start screen onto their own page. Routing uses the URL hash with no router library and no new dependency. `''`, `#` and `#/` are the home page, `#/projects` is the projects page, and any other hash is the home page. The browser Back button works because each page change is a hash change. `ProjectsPanel` itself is unchanged; only where it is rendered changes.
+
+### Route module (`src/lib/route.ts`)
+
+```ts
+export type Route = 'home' | 'projects'
+export function parseRoute(hash: string): Route   // '#/projects' -> 'projects'; everything else -> 'home'
+export function routeHash(route: Route): string   // 'home' -> '#/', 'projects' -> '#/projects'
+```
+
+Pure: no I/O, no `window`, no imports from `src/ui`, `src/github` or `src/ai`. Tested by examples only in `tests/route.test.ts`. The spec keeps exactly one property-based test (Property 18); no property test is added for routing.
+
+### App changes (`src/App.tsx`)
+
+- `const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash))`.
+- A `useEffect` registers `window.addEventListener('hashchange', () => setRoute(parseRoute(window.location.hash)))` and removes the same function on cleanup.
+- The route is separate from `AppState`. Navigation never dispatches to the analysis state, so a result stays on screen while the user visits the projects page and returns. `src/appState.ts` is unchanged.
+- Home page (`route === 'home'`): the existing form, examples, Crypt_List, `AskCrypt` and analysis flow, with `ProjectsPanel` removed.
+- Projects page (`route === 'projects'`): the header, a `Back to start` link (`href="#/"`), `<ProjectsPanel crypt={crypt.entries} showNewButton />` and the footer. No analysis form.
+- `Add project` handler: set `window.location.hash = routeHash('projects')` and set the existing `newProjectRequested` flag. `ProjectsPanel` opens the new-project form and calls `onNewProjectHandled`. The handler no longer dispatches a reset to IDLE.
+- `ProjectsPanel` keeps its own `New project` button. On the projects page it is visible through `showNewButton` set to true.
+
+### Header changes (`src/ui/SiteHeader.tsx`)
+
+Left: the title `EXHUME` in the `h1`, rendered as a link with `href="#/"`. Right: a link `Projects` (`href="#/projects"`), the button `Add project` and the GitHub icon link. The title must be a link, not a button, so the count of buttons that match `/exhume/i` stays at one (the submit button on the home page). The title link has the accessible name `EXHUME` and is the only link allowed to match `/exhume/i`. The `Projects` link, `Back to start` link and `Add project` button names do not match it.
+
+### Page layouts
+
+```
+home:      header | form | examples | My crypt | AskCrypt | analysis flow | footer
+projects:  header | Back to start | Projects heading + New project | cards / open project | footer
+```
+
+The `Back to start` link sits above the panel and uses the existing link style. The 360 px rules of Requirement 11 apply to both pages.
+
+### Focus handling
+
+When the route changes to `projects`, an effect focuses the `Projects` heading, which has `tabIndex={-1}`, so screen readers announce the page. It does not run on the initial load of the home page. The call is `focus({ preventScroll: reduced })`, where `reduced` comes from the existing helper in `src/ui/motion.ts`. No new animation is added. The heading lives in `ProjectsPanel`; it receives a ref through an optional prop `headingRef`, so the panel stays otherwise unchanged.
+
+### Testing strategy of the routing addendum
+
+- `tests/route.test.ts` (new, examples): `parseRoute` for `''`, `#`, `#/`, `#/projects`, `#/projects/`, `#/other`, `#projects` and a random string; `routeHash` for both routes; `parseRoute(routeHash(r)) === r` for both routes.
+- `tests/SiteHeader.test.tsx` (existing, updated): new tests for the `Projects` link (`href="#/projects"`), the title link (`href="#/"`), the `Add project` button and no button matching `/exhume/i`.
+- `tests/App.test.tsx` (existing, updated): new `describe('App routing')`: home hash shows no `Projects` heading; `#/projects` shows the heading, `Back to start` and the `New project` button and no analysis form; `Add project` sets the hash to `#/projects` and opens the new-project form; a `hashchange` event switches pages; `Back to start` returns home; the analysis result is still shown after going to Projects and back; focus is on the `Projects` heading after entering; the listener is removed on unmount.
+- Existing assertions that change:
+  - `tests/App.test.tsx`, `describe('App projects')`: tests that expect the Projects panel or `New project` in IDLE on the start screen first set `window.location.hash = '#/projects'` (and dispatch `hashchange`) before asserting. A new assertion checks that the panel is absent on the home page.
+  - `tests/App.test.tsx`, `describe('App site header')`: tests that expect Projects in IDLE, and the `Add project` test that expected the start screen to reset, now navigate to `#/projects` first and expect the new-project form there.
+  - `tests/SiteHeader.test.tsx`: the test `shows only the icon for GitHub` expects exactly one `a`; it now expects the title, `Projects` and GitHub links. The first test is updated for the title link and the `Projects` link.
+  - The add-by-URL test from task 10 in `tests/App.test.tsx` also navigates to `#/projects` first.
+  - Each test must reset `window.location.hash` to `''` in `afterEach`.
+  - Every changed assertion is listed in the final summary of the task.

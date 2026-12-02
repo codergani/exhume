@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { FormEvent } from 'react'
 import './ui/theme.css'
@@ -8,18 +8,15 @@ import { classifyStatus } from './lib/classifyStatus'
 import { fetchRepoVitals } from './github/client'
 import type { RepoVitals } from './github/client'
 import type { DepRotReport } from './github/deps'
-import { fetchDepRot } from './github/deps'
 import { DEP_ROT_PENDING_LINE, describeDepRot, skippedReport } from './lib/depRot'
-import { fetchForks } from './github/forks'
-import { buildForkSummary, monthsSince, selectLivingForks } from './lib/forks'
+import { buildForkSummary } from './lib/forks'
 import type { ForkResult } from './lib/forks'
-import { fetchReadme } from './github/readme'
-import { buildReadmeExcerpt, buildReadmePayload, buildReadmeUrl } from './lib/readme'
+import { buildReadmePayload } from './lib/readme'
 import type { ReadmeResult } from './lib/readme'
-import { cleanReadmeText } from './lib/readmeClean'
+import { findDepRot, findForks, findReadme } from './ui/analysis'
 import { runAutopsy } from './ai/provider'
 import { buildFallbackReport } from './ai/fallback'
-import { AutopsyAiError, AutopsySchemaError, GitHubRateLimitError } from './errors'
+import { AutopsyAiError, AutopsySchemaError } from './errors'
 import { TerminalOutput } from './ui/TerminalOutput'
 import { VitalsPanel } from './ui/VitalsPanel'
 import { ForksPanel } from './ui/ForksPanel'
@@ -44,6 +41,8 @@ import { SiteHeader } from './ui/SiteHeader'
 import { ProjectFooter } from './ui/ProjectFooter'
 import { progressLines, reportHeadings, reportLines } from './ui/lines'
 import { prefersReducedMotion } from './ui/motion'
+import { parseRoute, routeHash } from './lib/route'
+import type { Route } from './lib/route'
 import { useElapsedSeconds } from './ui/useElapsedSeconds'
 
 const INVALID_URL_MESSAGE =
@@ -53,27 +52,6 @@ const STAGE_PAUSE_MS = 400
 
 /** Saved samples carry no dependency measurement. They never show progress lines. */
 const SKIPPED_DEP_ROT: DepRotReport = skippedReport('saved sample; not measured')
-
-/** Measures dependency rot. Never throws: failures become a skipped report that is not cached. */
-async function findDepRot(
-  owner: string,
-  repo: string,
-): Promise<{ report: DepRotReport; cacheable: boolean }> {
-  try {
-    return { report: await fetchDepRot(owner, repo), cacheable: true }
-  } catch (err) {
-    if (err instanceof GitHubRateLimitError) {
-      const reason = Number.isNaN(err.resetAt.getTime())
-        ? 'the GitHub ledger is sealed; try again later'
-        : `the GitHub ledger is sealed until ${err.resetAt.toLocaleTimeString()}; try again after then`
-      return { report: skippedReport(reason), cacheable: false }
-    }
-    return {
-      report: skippedReport('the registry did not answer; the report does not depend on it'),
-      cacheable: false,
-    }
-  }
-}
 
 const RESTING_LINE = 'the spirits are resting for today; instrument readings only.'
 
@@ -90,63 +68,6 @@ function isQuotaExhausted(err: unknown): boolean {
 
 function toError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err))
-}
-
-/** Looks up living forks of a DEAD or DYING repo. Never throws: failures become 'unavailable'. */
-async function findForks(owner: string, repo: string, vitals: RepoVitals): Promise<ForkResult> {
-  try {
-    const forks = await fetchForks(owner, repo)
-    const now = new Date()
-    const original = Date.parse(vitals.lastPushDate)
-    const livingTotal = forks.filter(
-      (f) =>
-        !f.archived && monthsSince(f.lastPushDate, now) < 12 && Date.parse(f.lastPushDate) > original,
-    ).length
-    const living = selectLivingForks(forks, vitals.lastPushDate, now)
-    return { status: 'available', living, inspected: forks.length, livingTotal }
-  } catch (err) {
-    if (err instanceof GitHubRateLimitError) {
-      const time = err.resetAt.toLocaleTimeString()
-      return {
-        status: 'unavailable',
-        message: `the fork registry is sealed until ${time}. the plan below does not depend on it; try again after then.`,
-      }
-    }
-    return {
-      status: 'unavailable',
-      message: 'could not reach the fork registry. the plan below does not depend on it.',
-    }
-  }
-}
-
-const README_MISSING_MESSAGE = 'no readme was left with these remains.'
-
-/** Reads the README. Never throws: failures and missing files become 'unavailable'. */
-async function findReadme(owner: string, repo: string): Promise<ReadmeResult> {
-  try {
-    const text = await fetchReadme(owner, repo)
-    if (text === null) return { status: 'unavailable', message: README_MISSING_MESSAGE }
-    const ex = buildReadmeExcerpt(cleanReadmeText(text))
-    if (ex.empty) return { status: 'unavailable', message: README_MISSING_MESSAGE }
-    return { status: 'available', text: ex.text, truncated: ex.truncated, url: buildReadmeUrl(owner, repo) }
-  } catch (err) {
-    if (err instanceof GitHubRateLimitError) {
-      if (Number.isNaN(err.resetAt.getTime())) {
-        return {
-          status: 'unavailable',
-          message: 'the readme vault is sealed. the report does not depend on it; try again later.',
-        }
-      }
-      return {
-        status: 'unavailable',
-        message: `the readme vault is sealed until ${err.resetAt.toLocaleTimeString()}. the report does not depend on it; try again after then.`,
-      }
-    }
-    return {
-      status: 'unavailable',
-      message: 'could not read the readme. the report does not depend on it.',
-    }
-  }
 }
 
 function App() {
@@ -177,6 +98,28 @@ function App() {
   const [crypt, setCrypt] = useState(() => readCrypt())
   // Set while a crypt entry is shown; null otherwise.
   const [cryptView, setCryptView] = useState<{ savedAt: string } | null>(null)
+  // The header's "Add project" asks the Projects panel to open its create form.
+  const [newProjectRequested, setNewProjectRequested] = useState(false)
+  // The page comes from the URL hash. It is separate from AppState, so navigating keeps the analysis.
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash))
+  const projectsHeadingRef = useRef<HTMLHeadingElement>(null)
+  // Set by "Add project": the panel focuses the new-project form, so the heading must not take focus.
+  const skipHeadingFocus = useRef(false)
+
+  useEffect(() => {
+    const onHashChange = () => setRoute(parseRoute(window.location.hash))
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  useEffect(() => {
+    if (route !== 'projects') return
+    if (skipHeadingFocus.current) {
+      skipHeadingFocus.current = false
+      return
+    }
+    projectsHeadingRef.current?.focus({ preventScroll: prefersReducedMotion() })
+  }, [route])
 
   async function consult(
     vitals: RepoVitals,
@@ -350,6 +293,18 @@ function App() {
     )
   }
 
+  /** Header "Add project": go to the projects page and open the create form. The analysis is kept. */
+  function handleAddProject() {
+    if (route !== 'projects') skipHeadingFocus.current = true
+    window.location.hash = routeHash('projects')
+    setRoute('projects')
+    setNewProjectRequested(true)
+  }
+
+  function handleNewProjectHandled() {
+    setNewProjectRequested(false)
+  }
+
   function handleReset() {
     runRef.current++
     setSample(null)
@@ -375,7 +330,23 @@ function App() {
 
   return (
     <main className="exhume">
-      <SiteHeader />
+      <SiteHeader onAddProject={handleAddProject} />
+      {route === 'projects' && (
+        <>
+          <a className="back-link" href={routeHash('home')}>
+            Back to start
+          </a>
+          <ProjectsPanel
+            cryptEntries={crypt.entries}
+            showNewButton
+            newProjectRequested={newProjectRequested}
+            onNewProjectHandled={handleNewProjectHandled}
+            headingRef={projectsHeadingRef}
+          />
+        </>
+      )}
+      {route === 'home' && (
+        <>
       <p className="tagline">Paste a dead repo. Get an autopsy and a plan to bring it back.</p>
 
       {state.stage === 'IDLE' && (
@@ -413,7 +384,6 @@ function App() {
         />
       )}
       {state.stage === 'IDLE' && <AskCrypt entries={crypt.entries} />}
-      {state.stage === 'IDLE' && <ProjectsPanel cryptEntries={crypt.entries} />}
 
       {lines.length > 0 &&
         !sample &&
@@ -502,6 +472,9 @@ function App() {
             Analyse another
           </button>
         </div>
+      )}
+
+        </>
       )}
 
       <ProjectFooter />

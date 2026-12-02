@@ -69,3 +69,25 @@ describe('focus and responsive rules in theme.css', () => {
     expect(css).toContain('@media (prefers-reduced-motion: no-preference)')
   })
 })
+
+describe('disabled buttons', () => {
+  function blend(fg: string, bg: string, alpha: number): string {
+    const ch = (i: number) => {
+      const f = parseInt(fg.slice(i, i + 2), 16)
+      const b = parseInt(bg.slice(i, i + 2), 16)
+      return Math.round(f * alpha + b * (1 - alpha)).toString(16).padStart(2, '0')
+    }
+    return `#${ch(1)}${ch(3)}${ch(5)}`
+  }
+
+  it('keeps text at least 3:1 on its background with the opacity applied over the panel', () => {
+    const rule = /(?:^|\n)button:disabled,[^{]*\{([^}]*)\}/.exec(css)![1]
+    const opacity = Number(/opacity:\s*([\d.]+)/.exec(rule)![1])
+    expect(rule).toContain('var(--crypt-disabled-text)')
+    expect(rule).toContain('var(--crypt-disabled-bg)')
+    expect(opacity).toBeLessThan(1)
+    const text = blend(v['--crypt-disabled-text'], v['--crypt-panel'], opacity)
+    const bg = blend(v['--crypt-disabled-bg'], v['--crypt-panel'], opacity)
+    expect(contrast(text, bg)).toBeGreaterThanOrEqual(3)
+  })
+})

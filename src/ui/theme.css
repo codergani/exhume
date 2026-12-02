@@ -9,6 +9,8 @@
   --crypt-dying: #ffc66b;
   --crypt-alive: #7dffa8;
   --crypt-hibernating: #8fb4ff;
+  --crypt-disabled-text: #b9f3c9;
+  --crypt-disabled-bg: #1a2a20;
 }
 
 body {
@@ -697,10 +699,6 @@ body {
   color: var(--crypt-glow);
   font-size: 16px;
 }
-.projects button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 .project-form {
   margin: 12px 0;
 }
@@ -824,6 +822,203 @@ body {
   outline-offset: 2px;
 }
 
+/* Projects: header row, cards, chips, steps, checklist, add row, member rows. */
+.projects-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.projects-header h2 {
+  margin: 0;
+}
+.project-list .project-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+}
+.project-list .project-card + .project-card {
+  border-top: 1px solid var(--crypt-line);
+}
+.project-name {
+  font-weight: 700;
+  color: var(--crypt-text);
+  overflow-wrap: anywhere;
+}
+.project-preview {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--crypt-dim);
+}
+.project-chips {
+  grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.project-card-actions {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 0 8px;
+  color: var(--crypt-dim);
+  background: var(--crypt-panel);
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+  font-size: 14px;
+}
+.project-open-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.project-open-header h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.project-open-header .project-actions {
+  margin: 0;
+}
+.project-step {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--crypt-line);
+}
+.project-step h4 {
+  margin: 0 0 8px;
+  color: var(--crypt-glow);
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+.step-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--crypt-dim);
+}
+.step-line label {
+  flex: 1 1 auto;
+}
+.step-line .project-count {
+  margin: 0;
+  text-align: right;
+}
+.checklist {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.checklist li.ok {
+  color: var(--crypt-alive);
+}
+.checklist li.missing {
+  color: var(--crypt-dying);
+}
+.project-repos .member-label {
+  color: var(--crypt-text);
+}
+.project-repos .member-date {
+  color: var(--crypt-dim);
+}
+.status-badge {
+  padding: 0 8px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+.status-dead {
+  color: var(--crypt-dead);
+}
+.status-dying {
+  color: var(--crypt-dying);
+}
+.status-alive {
+  color: var(--crypt-alive);
+}
+.status-hibernating {
+  color: var(--crypt-hibernating);
+}
+.add-repo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0 8px;
+}
+.add-repo-row label {
+  flex-basis: 100%;
+}
+.add-repo-row input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.projects .add-repo-row input[type='text'] {
+  width: auto;
+}
+.project-progress {
+  margin: 8px 0;
+  color: var(--crypt-glow);
+}
+.project-export {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--crypt-line);
+}
+.project-export .project-note {
+  margin: 0 0 4px;
+}
+.projects .project-open textarea {
+  max-width: 100%;
+}
+
+/* Disabled buttons: dim colours and reduced opacity. Enabled styles are untouched. */
+button:disabled,
+.exhume button:disabled,
+.exhume button.secondary:disabled,
+.projects button:disabled {
+  color: var(--crypt-disabled-text);
+  background: var(--crypt-disabled-bg);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+button.ask-disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .project-list .project-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-card-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .projects {
+    overflow-wrap: anywhere;
+  }
+  .add-repo-row input,
+  .add-repo-row button {
+    flex-basis: 100%;
+  }
+}
+
 /* Print: only the open project's name, idea, repos and answer with its disclaimer. */
 @media print {
   body.printing-project * {
@@ -833,7 +1028,8 @@ body {
   body.printing-project .print-project * {
     visibility: visible;
   }
-  body.printing-project .print-project button {
+  body.printing-project .print-project button,
+  body.printing-project .print-project .no-print {
     display: none;
   }
   body.printing-project .print-project {
@@ -894,4 +1090,54 @@ body {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* Header actions: "Add project" and the GitHub icon, top right. */
+.site-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.exhume .header-add {
+  padding: 8px 16px;
+}
+
+.github-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--crypt-line);
+  border-radius: 2px;
+  color: var(--crypt-text);
+}
+
+.github-link:hover {
+  color: var(--crypt-glow);
+  border-color: var(--crypt-glow);
+}
+
+@media (max-width: 480px) {
+  .site-header {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* Routing: title link, Projects link and the Back to start link. */
+.site-title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.header-link,
+.back-link {
+  color: var(--crypt-glow);
+}
+
+.back-link {
+  display: inline-block;
+  margin: 0 0 12px;
 }

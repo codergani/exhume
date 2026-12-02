@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 import { ProjectsPanel } from '../src/ui/ProjectsPanel'
 import { AutopsyAiError } from '../src/errors'
 import { DISCLAIMER, PROJECTS_KEY } from '../src/lib/projects'
 import type { Assessment, ProjectPayload } from '../src/lib/projects'
 import type { CryptEntry } from '../src/lib/crypt'
+import type { AnalyseResult } from '../src/ui/analysis'
 
 beforeEach(() => window.localStorage.clear())
 afterEach(() => {
@@ -67,15 +68,35 @@ function okAsk(text = 'fine') {
 
 const crypt = [1, 2, 3].map((n) => makeEntry(n))
 
+type Analyse = (owner: string, repo: string) => Promise<AnalyseResult>
+
+let urlCounter = 0
+function okAnalyse(aiFailed = false) {
+  return vi.fn<Analyse>(async (owner, repo) => ({
+    ok: true,
+    aiFailed,
+    entry: makeEntry(1, {
+      id: `url-test-${++urlCounter}`,
+      owner,
+      repo,
+      note: '',
+      savedAt: '2025-05-05T00:00:00.000Z',
+    }),
+  }))
+}
+
 interface Props {
   entries?: CryptEntry[]
   ask?: Ask
   download?: (f: string, c: string | Uint8Array, m?: string) => void
   print?: () => void
+  analyse?: Analyse
 }
 
-function setup({ entries = crypt, ask = okAsk(), download, print }: Props = {}) {
-  return render(<ProjectsPanel cryptEntries={entries} ask={ask} download={download} print={print} />)
+function setup({ entries = crypt, ask = okAsk(), download, print, analyse = okAnalyse() }: Props = {}) {
+  return render(
+    <ProjectsPanel cryptEntries={entries} ask={ask} download={download} print={print} analyse={analyse} />,
+  )
 }
 
 function create(name: string, idea: string) {
@@ -151,10 +172,11 @@ describe('ProjectsPanel basics', () => {
     create('Plan', 'idea')
     openProject('Plan')
     fireEvent.click(box(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Edit project' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.queryByLabelText('Idea')).toBeNull()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } })
-    fireEvent.change(screen.getByLabelText('Idea'), { target: { value: 'new idea' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save project' }))
+    fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: 'new idea' } })
     expect(screen.getByRole('button', { name: 'Open project Renamed' })).not.toBeNull()
     const [p] = stored()
     expect(p.name).toBe('Renamed')
@@ -195,9 +217,10 @@ describe('ProjectsPanel repos', () => {
     openProject('Plan')
     fireEvent.click(box(1))
     expect(screen.queryByRole('checkbox', { name: 'owner/repo1 · saved 2025-02-01' })).toBeNull()
-    expect(screen.getByText('owner/repo1 · saved 2025-02-01')).not.toBeNull()
+    expect(screen.getByText('owner/repo1')).not.toBeNull()
+    expect(screen.getByText('saved 2025-02-01')).not.toBeNull()
     expect(screen.getByText('1 of 10 repos')).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from project owner/repo1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove owner/repo1 from project' }))
     expect(box(1)).not.toBeNull()
     expect(stored()[0].repos).toHaveLength(0)
   })
@@ -214,13 +237,22 @@ describe('ProjectsPanel repos', () => {
     expect(boxes[0].disabled).toBe(true)
   })
 
-  it('shows the empty-offer line once every entry is added', () => {
+  it('hides the crypt fieldset once every entry is added, with no empty line', () => {
     setup({ entries: [makeEntry(1)] })
     create('Plan', 'idea')
     openProject('Plan')
-    expect(screen.queryByText('save more reports to your crypt to add them here.')).toBeNull()
+    expect(screen.getByText('Add repos from your crypt')).not.toBeNull()
     fireEvent.click(box(1))
-    expect(screen.getByText('save more reports to your crypt to add them here.')).not.toBeNull()
+    expect(screen.queryByText('Add repos from your crypt')).toBeNull()
+    expect(screen.queryByText(EMPTY_CRYPT)).toBeNull()
+  })
+
+  it('shows the empty-crypt line and no fieldset with an empty crypt', () => {
+    setup({ entries: [] })
+    create('Plan', 'idea')
+    openProject('Plan')
+    expect(screen.getByText(EMPTY_CRYPT)).not.toBeNull()
+    expect(screen.queryByText('Add repos from your crypt')).toBeNull()
   })
 
   it('offers the same repo saved again under another entry', () => {
@@ -255,12 +287,12 @@ describe('ProjectsPanel ask', () => {
     create('Plan', 'idea')
     openProject('Plan')
     expect(askButton().disabled).toBe(true)
-    expect(screen.getByText('add at least two repos and describe your idea.')).not.toBeNull()
+    expect(screen.getByText('✗ two or more repos')).not.toBeNull()
     fireEvent.click(box(1))
     expect(askButton().disabled).toBe(true)
     fireEvent.click(box(2))
     expect(askButton().disabled).toBe(false)
-    expect(screen.queryByText('add at least two repos and describe your idea.')).toBeNull()
+    expect(screen.queryByText('✗ two or more repos')).toBeNull()
     fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: '  ' } })
     expect(askButton().disabled).toBe(true)
   })
@@ -291,7 +323,7 @@ describe('ProjectsPanel ask', () => {
     expect(pre.textContent).toContain('owner/repo1: USE')
     expect(pre.nextElementSibling?.textContent).toBe(DISCLAIMER)
     const today = new Date().toISOString().slice(0, 10)
-    expect(screen.getByText(`answered ${today}`)).not.toBeNull()
+    expect(within(document.querySelector('.project-open') as HTMLElement).getByText(`answered ${today}`)).not.toBeNull()
     expect(screen.queryByText('the crypt is thinking…')).toBeNull()
     expect(screen.queryByText(/^stale:/)).toBeNull()
     const last = stored()[0].lastAnswer as { repoIds: string[]; idea: string; answeredAt: string }
@@ -321,7 +353,7 @@ describe('ProjectsPanel ask', () => {
     expect(answerPre()).not.toBeNull()
     fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: 'build a lantern' } })
     expect(screen.queryByText(stale)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from project owner/repo2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove owner/repo2 from project' }))
     expect(screen.getByText(stale)).not.toBeNull()
     fireEvent.click(box(2))
     expect(screen.getByText(stale)).not.toBeNull()
@@ -372,7 +404,7 @@ describe('ProjectsPanel ask', () => {
     const changes: Array<() => void> = [
       () => fireEvent.change(screen.getByLabelText('Your question (optional)'), { target: { value: 'x' } }),
       () => fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: 'another idea' } }),
-      () => fireEvent.click(screen.getByRole('button', { name: 'Close project' })),
+      () => fireEvent.click(screen.getByRole('button', { name: 'Close' })),
     ]
     for (const change of changes) {
       let resolve: (a: Assessment) => void = () => {}
@@ -435,6 +467,7 @@ describe('ProjectsPanel export', () => {
     setup({ download })
     create('Lantern Plan!', 'idea')
     openProject('Lantern Plan!')
+    fireEvent.click(box(1))
     fireEvent.click(screen.getByRole('button', { name: 'Download project (.zip)' }))
     expect(download).toHaveBeenCalledTimes(1)
     const [name, content, mime] = download.mock.calls[0]
@@ -456,6 +489,7 @@ describe('ProjectsPanel export', () => {
     setup({ print })
     create('Plan', 'idea')
     openProject('Plan')
+    fireEvent.click(box(1))
     fireEvent.click(screen.getByRole('button', { name: 'Save as PDF' }))
     expect(print).toHaveBeenCalledTimes(1)
     expect(during).toBe(true)
@@ -477,5 +511,214 @@ describe('ProjectsPanel buttons', () => {
       .map((b) => `${b.getAttribute('aria-label') ?? ''} ${b.textContent ?? ''}`)
     expect(names.filter((n) => /exhume/i.test(n))).toHaveLength(0)
     expect(names.filter((n) => /export/i.test(n))).toHaveLength(0)
+  })
+})
+
+const EMPTY_CRYPT = 'or analyse a repo on the start screen and save it to your crypt.'
+
+function urlInput(): HTMLInputElement {
+  return screen.getByLabelText('GitHub repo URL') as HTMLInputElement
+}
+
+function addButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: 'Add repo' }) as HTMLButtonElement
+}
+
+function addUrl(url: string) {
+  fireEvent.change(urlInput(), { target: { value: url } })
+  fireEvent.click(addButton())
+}
+
+function openEmpty(entries: CryptEntry[] = [], analyse: Analyse = okAnalyse()) {
+  setup({ entries, analyse })
+  create('Plan', 'build a lantern')
+  openProject('Plan')
+  return analyse
+}
+
+describe('ProjectsPanel add repo by URL', () => {
+  it('adds a snapshot from an injected analysis without touching the crypt', async () => {
+    const analyse = openEmpty()
+    addUrl('https://github.com/acme/lantern')
+    expect(screen.getByText('exhuming acme/lantern…')).not.toBeNull()
+    expect(addButton().disabled).toBe(true)
+    await waitFor(() => expect(screen.getByText('acme/lantern')).not.toBeNull())
+    expect(analyse).toHaveBeenCalledTimes(1)
+    expect(analyse).toHaveBeenCalledWith('acme', 'lantern')
+    expect(screen.queryByText(/^exhuming/)).toBeNull()
+    expect(screen.getByText('1. Repos (1 of 10)')).not.toBeNull()
+    expect(urlInput().value).toBe('')
+    expect(addButton().disabled).toBe(false)
+    const [p] = stored()
+    expect(p.repos).toHaveLength(1)
+    expect((p.repos[0] as { sourceId: string }).sourceId).toMatch(/^url-/)
+    expect(window.localStorage.getItem('exhume.crypt.v1')).toBeNull()
+  })
+
+  it('shows the invalid-URL line and makes no analysis call', () => {
+    const analyse = openEmpty()
+    addUrl('not a url')
+    expect(screen.getByText('that is not a GitHub repository URL.')).not.toBeNull()
+    expect(analyse).not.toHaveBeenCalled()
+    expect(stored()[0].repos).toHaveLength(0)
+  })
+
+  it.each([
+    ['not-found', 'no such grave: acme/lantern was not found.'],
+    ['rate-limit', 'the GitHub ledger is sealed until 10:00:00; try again after then.'],
+  ] as const)('shows the %s line and adds nothing', async (reason, line) => {
+    const analyse = vi.fn<Analyse>(async () => ({ ok: false, reason, line }))
+    openEmpty([], analyse)
+    addUrl('https://github.com/acme/lantern')
+    await waitFor(() => expect(screen.getByText(line)).not.toBeNull())
+    expect(stored()[0].repos).toHaveLength(0)
+    expect(addButton().disabled).toBe(false)
+  })
+
+  it('adds the snapshot and shows the instrument-readings line when the AI failed', async () => {
+    openEmpty([], okAnalyse(true))
+    addUrl('https://github.com/acme/lantern')
+    await waitFor(() =>
+      expect(
+        screen.getByText('added with instrument readings only; the spirits did not answer.'),
+      ).not.toBeNull(),
+    )
+    expect(stored()[0].repos).toHaveLength(1)
+  })
+
+  it('disables Add repo at ten repos and shows the limit line', () => {
+    const many = Array.from({ length: 10 }, (_, i) =>
+      makeEntry(i + 1, { savedAt: `2025-03-${String(i + 1).padStart(2, '0')}T00:00:00.000Z` }),
+    )
+    const analyse = openEmpty(many)
+    for (let i = 0; i < 10; i++) fireEvent.click(screen.getAllByRole('checkbox')[0])
+    expect(addButton().disabled).toBe(true)
+    expect(screen.getByText('ten repos is the limit for one project.')).not.toBeNull()
+    fireEvent.click(addButton())
+    expect(analyse).not.toHaveBeenCalled()
+  })
+
+  it('tags the same repo added twice as duplicate', async () => {
+    openEmpty()
+    addUrl('https://github.com/acme/lantern')
+    await waitFor(() => expect(stored()[0].repos).toHaveLength(1))
+    addUrl('https://github.com/Acme/Lantern')
+    await waitFor(() => expect(stored()[0].repos).toHaveLength(2))
+    expect(screen.getAllByText('duplicate')).toHaveLength(2)
+    expect(screen.getByText('acme/lantern appears 2 times in this project.')).not.toBeNull()
+  })
+
+  it('ignores a late result after the project was closed', async () => {
+    let resolve: (r: AnalyseResult) => void = () => {}
+    const analyse = vi.fn<Analyse>(() => new Promise<AnalyseResult>((r) => (resolve = r)))
+    openEmpty([], analyse)
+    addUrl('https://github.com/acme/lantern')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    resolve({ ok: true, aiFailed: false, entry: makeEntry(1, { id: 'url-late' }) })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(stored()[0].repos).toHaveLength(0)
+    openProject('Plan')
+    expect(screen.queryByText(/^exhuming/)).toBeNull()
+    expect(screen.queryByText('1. Repos (1 of 10)')).toBeNull()
+  })
+
+  it('keeps a pending add alive while the idea is typed', async () => {
+    let resolve: (r: AnalyseResult) => void = () => {}
+    const analyse = vi.fn<Analyse>(() => new Promise<AnalyseResult>((r) => (resolve = r)))
+    openEmpty([], analyse)
+    addUrl('https://github.com/acme/lantern')
+    fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: 'another idea' } })
+    resolve({ ok: true, aiFailed: false, entry: makeEntry(1, { id: 'url-keep' }) })
+    await waitFor(() => expect(stored()[0].repos).toHaveLength(1))
+  })
+
+  it('reads a URL snapshot back after a reload', async () => {
+    openEmpty()
+    addUrl('https://github.com/acme/lantern')
+    await waitFor(() => expect(stored()[0].repos).toHaveLength(1))
+    cleanup()
+    setup({ entries: [] })
+    openProject('Plan')
+    expect(screen.getByText('acme/lantern')).not.toBeNull()
+  })
+})
+
+describe('ProjectsPanel layout', () => {
+  it('shows the header row, cards with chips and the four steps in order', () => {
+    setup()
+    create('Plan', 'build a lantern')
+    expect(screen.getByText('build a lantern').className).toBe('project-preview')
+    expect(screen.getByText('0 of 10 repos')).not.toBeNull()
+    expect(screen.getByText('no answer yet')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Open project Plan' }).textContent).toBe('Open')
+    expect(screen.getByRole('button', { name: 'Delete project Plan' }).textContent).toBe('Delete')
+    openProject('Plan')
+    const steps = Array.from(document.querySelectorAll('.project-step h4')).map((h) => h.textContent)
+    expect(steps).toEqual(['1. Repos (0 of 10)', '2. Your idea', '3. Ask the crypt', '4. Answer'])
+    expect(screen.getByText('no answer yet.')).not.toBeNull()
+  })
+
+  it('shows answered and stale chips on the cards', async () => {
+    setup()
+    readyProject()
+    fireEvent.click(askButton())
+    await waitFor(() => expect(answerPre()).not.toBeNull())
+    const chip = () => document.querySelector('.chip-status')?.textContent
+    expect(chip()).toBe(`answered ${new Date().toISOString().slice(0, 10)}`)
+    fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: 'something else' } })
+    expect(chip()).toBe('stale')
+  })
+
+  it('shows member rows with a status badge', () => {
+    setup()
+    create('Plan', 'idea')
+    openProject('Plan')
+    fireEvent.click(box(1))
+    expect(document.querySelector('.project-repos .status-badge')?.textContent).toBe('DEAD')
+  })
+
+  it('shows checklist states for 0, 1 and 2 repos and for an empty idea', () => {
+    setup()
+    create('Plan', 'idea')
+    openProject('Plan')
+    expect(screen.getByText('✗ two or more repos')).not.toBeNull()
+    expect(screen.getByText('✓ an idea')).not.toBeNull()
+    fireEvent.click(box(1))
+    expect(screen.getByText('✗ two or more repos')).not.toBeNull()
+    fireEvent.click(box(2))
+    expect(screen.getByText('✓ two or more repos')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: '' } })
+    expect(screen.getByText('✗ an idea')).not.toBeNull()
+  })
+
+  it('puts the checklist above the Ask button', () => {
+    setup()
+    create('Plan', 'idea')
+    openProject('Plan')
+    const list = document.querySelector('.checklist') as HTMLElement
+    expect(list.compareDocumentPosition(askButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('toggles the ask-disabled class with readiness', () => {
+    setup()
+    create('Plan', 'idea')
+    openProject('Plan')
+    expect(askButton().classList.contains('ask-disabled')).toBe(true)
+    fireEvent.click(box(1))
+    fireEvent.click(box(2))
+    expect(askButton().classList.contains('ask-disabled')).toBe(false)
+  })
+
+  it('hides Take it with you with zero repos and shows it with one', () => {
+    setup()
+    create('Plan', 'idea')
+    openProject('Plan')
+    expect(screen.queryByText('Take it with you')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Download project (.zip)' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save as PDF' })).toBeNull()
+    fireEvent.click(box(1))
+    expect(screen.getByText('Take it with you')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Download project (.zip)' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Save as PDF' })).not.toBeNull()
   })
 })

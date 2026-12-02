@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { AutopsyAiError, AutopsySchemaError, GitHubRateLimitError } from '../src/errors'
 import type { RepoVitals } from '../src/github/client'
@@ -16,7 +16,6 @@ import { runAutopsy } from '../src/ai/provider'
 import { fetchForks } from '../src/github/forks'
 import { fetchReadme } from '../src/github/readme'
 import type { ForkCandidate } from '../src/lib/forks'
-import { afterEach } from 'vitest'
 import { CRYPT_KEY, serializeCrypt } from '../src/lib/crypt'
 import type { CryptEntry } from '../src/lib/crypt'
 
@@ -47,6 +46,15 @@ const report = {
 function submit(url: string) {
   fireEvent.change(screen.getByLabelText(/repository url/i), { target: { value: url } })
   fireEvent.click(screen.getByRole('button', { name: /exhume/i }))
+}
+
+afterEach(() => {
+  window.location.hash = ''
+})
+
+function goTo(hash: string) {
+  window.location.hash = hash
+  fireEvent(window, new HashChangeEvent('hashchange'))
 }
 
 beforeEach(() => {
@@ -750,8 +758,8 @@ describe('App open source showcase', () => {
   const SENTENCE = /Built with Kiro for Kiroween\. Fork it, add a case file, open a PR\./
 
   function expectBarAndFooter() {
-    expect(screen.getByText('Open source · Apache-2.0')).not.toBeNull()
-    expect(screen.getByRole('link', { name: '★ Star on GitHub' })).not.toBeNull()
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Project source on GitHub' })).not.toBeNull()
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Add project' })).not.toBeNull()
     expect(screen.getByText(SENTENCE)).not.toBeNull()
     expect(screen.getByRole('link', { name: 'Contributing guide' })).not.toBeNull()
     expect(screen.getByRole('link', { name: 'Issues' })).not.toBeNull()
@@ -801,20 +809,12 @@ describe('App open source showcase', () => {
     expectBarAndFooter()
   })
 
-  it('shows the star count when the lookup resolves a number', async () => {
-    const { getStarCount } = await import('../src/github/stars')
-    vi.mocked(getStarCount).mockResolvedValueOnce(1234)
-    render(<App />)
-
-    expect(await screen.findByText('★ 1234')).not.toBeNull()
-  })
-
-  it('shows no star count when the lookup resolves null', async () => {
+  it('shows no star count and makes no star lookup', async () => {
     const { getStarCount } = await import('../src/github/stars')
     render(<App />)
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    expect(vi.mocked(getStarCount)).toHaveBeenCalled()
+    expect(vi.mocked(getStarCount)).not.toHaveBeenCalled()
     expect(document.querySelector('.star-count')).toBeNull()
   })
 
@@ -1293,20 +1293,30 @@ describe('App projects', () => {
   }
 
   function createProject(name: string, idea: string) {
-    fireEvent.click(screen.getByRole('button', { name: 'New project' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: name } })
     fireEvent.change(screen.getByLabelText('Idea'), { target: { value: idea } })
     fireEvent.click(screen.getByRole('button', { name: 'Save project' }))
   }
 
-  it('shows the Projects heading and New project in IDLE with an empty crypt', () => {
+  it('shows the Projects heading, the header Add project and New project on the projects page with an empty crypt', () => {
+    window.location.hash = '#/projects'
     render(<App />)
 
     expect(screen.getByRole('heading', { name: 'Projects' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Add project' })).not.toBeNull()
     expect(screen.getByRole('button', { name: 'New project' })).not.toBeNull()
   })
 
+  it('the home page has no Projects panel', () => {
+    render(<App />)
+
+    expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New project' })).toBeNull()
+  })
+
   it('creating a project lists it and stores it', () => {
+    window.location.hash = '#/projects'
     render(<App />)
     createProject('Lantern revival', 'Combine the lantern forks into one tool.')
 
@@ -1317,6 +1327,7 @@ describe('App projects', () => {
 
   it('adds two crypt entries to a project and enables the Ask button', () => {
     seed([entry(1), entry(2)])
+    window.location.hash = '#/projects'
     render(<App />)
     createProject('Pair', 'Merge both repos into one.')
     fireEvent.click(screen.getByRole('button', { name: 'Open project Pair' }))
@@ -1329,12 +1340,44 @@ describe('App projects', () => {
     fireEvent.click(offer().getAllByRole('checkbox')[0])
     fireEvent.click(offer().getAllByRole('checkbox')[0])
 
-    expect(screen.getAllByRole('button', { name: /remove from project/i })).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Remove from project octocat/repo-1' })).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'Remove from project octocat/repo-2' })).not.toBeNull()
+    expect(screen.getAllByRole('button', { name: /remove .* from project/i })).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Remove octocat/repo-1 from project' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove octocat/repo-2 from project' })).not.toBeNull()
     expect(
       (screen.getByRole('button', { name: 'Ask the crypt about this project' }) as HTMLButtonElement).disabled,
     ).toBe(false)
+  })
+
+  it('adds a repo by URL with an empty crypt: one autopsy, project updated, crypt untouched', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    forksMock.mockResolvedValue([])
+    autopsyMock.mockResolvedValue(report)
+    window.location.hash = '#/projects'
+    render(<App />)
+    createProject('Hello', 'Revive hello-world as a library.')
+    fireEvent.click(screen.getByRole('button', { name: 'Open project Hello' }))
+
+    fireEvent.change(screen.getByLabelText('GitHub repo URL'), {
+      target: { value: 'https://github.com/octocat/hello-world' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add repo' }))
+
+    const step = await screen.findByRole('heading', { name: /^1\. Repos \(1 of 10\)/ })
+    expect(step).not.toBeNull()
+    expect(
+      within(step.closest('section') as HTMLElement).getByText('octocat/hello-world'),
+    ).not.toBeNull()
+    expect(autopsyMock).toHaveBeenCalledTimes(1)
+
+    const crypt = localStorage.getItem(CRYPT_KEY)
+    expect(crypt === null || JSON.parse(crypt).length === 0).toBe(true)
+    const stored = JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '{}').projects
+    expect(stored).toHaveLength(1)
+    expect(stored[0].repos).toHaveLength(1)
+
+    goTo('#/')
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
   })
 
   it('the panel is absent once an analysis starts', () => {
@@ -1360,20 +1403,140 @@ describe('App projects', () => {
 })
 
 describe('App site header', () => {
-  it('shows one header with the title and every project link, and the footer has none', () => {
+  it('shows one header with the title link, Projects, Add project and the GitHub icon, and the footer keeps the links', () => {
     render(<App />)
     const headers = screen.getAllByRole('banner')
     expect(headers).toHaveLength(1)
-    for (const name of ['★ Star on GitHub', 'Contributing guide', 'Issues', 'License']) {
-      expect(within(headers[0]).getByRole('link', { name })).not.toBeNull()
+    const header = headers[0]
+    expect(within(header).getByRole('heading', { level: 1, name: 'EXHUME' })).not.toBeNull()
+    expect(within(header).getByRole('button', { name: 'Add project' })).not.toBeNull()
+    expect(within(header).getAllByRole('link')).toHaveLength(3)
+    expect(within(header).getByRole('link', { name: 'EXHUME' }).getAttribute('href')).toBe('#/')
+    expect(within(header).getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('#/projects')
+    expect(within(header).getByRole('link', { name: 'Project source on GitHub' })).not.toBeNull()
+    expect(header.textContent).not.toMatch(/star|open source|apache|contributing|issues|license/i)
+    const footer = screen.getByRole('contentinfo')
+    for (const name of ['Contributing guide', 'Issues', 'License']) {
+      expect(within(footer).getByRole('link', { name })).not.toBeNull()
     }
-    expect(within(headers[0]).getByRole('heading', { level: 1, name: 'EXHUME' })).not.toBeNull()
-    expect(within(screen.getByRole('contentinfo')).queryAllByRole('link')).toHaveLength(0)
   })
 
-  it('keeps the header on the results screen and on a saved sample', () => {
+  it('Add project opens the create form on the projects page', () => {
+    window.location.hash = '#/projects'
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }))
+    expect(screen.getByLabelText('Name')).not.toBeNull()
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'))
+  })
+
+  it('Add project from a results screen opens the form on the projects page and keeps the analysis', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }))
+
+    expect(window.location.hash).toBe('#/projects')
+    expect(screen.getByLabelText('Name')).not.toBeNull()
+    expect(screen.queryByLabelText(/repository url/i)).toBeNull()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Back to start' }))
+    goTo('#/')
+    expect(screen.getByText(/Neglect and dependency rot/)).not.toBeNull()
+  })
+
+  it('keeps the header on a saved sample', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: /lanternworks\/lantern/ }))
-    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Contributing guide' })).not.toBeNull()
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Add project' })).not.toBeNull()
+  })
+
+  it('exactly one button matches /exhume/i with the new header', () => {
+    render(<App />)
+    const matching = screen.getAllByRole('button').filter((b) => /exhume/i.test(b.textContent ?? ''))
+    expect(matching).toHaveLength(1)
+  })
+})
+
+describe('App routing', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => localStorage.clear())
+
+  it('shows the home page for the empty hash and every other hash', () => {
+    window.location.hash = '#/other'
+    render(<App />)
+    expect(screen.getByLabelText(/repository url/i)).not.toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull()
+  })
+
+  it('shows the projects page for #/projects: heading, Back to start, New project, no analysis form', () => {
+    window.location.hash = '#/projects'
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Projects' })).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Back to start' }).getAttribute('href')).toBe('#/')
+    expect(screen.getByRole('button', { name: 'New project' })).not.toBeNull()
+    expect(screen.queryByLabelText(/repository url/i)).toBeNull()
+    expect(screen.getByRole('contentinfo')).not.toBeNull()
+  })
+
+  it('Add project from the home page sets the hash and opens the new-project form', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }))
+    expect(window.location.hash).toBe('#/projects')
+    expect(screen.getByLabelText('Name')).not.toBeNull()
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'))
+  })
+
+  it('a hashchange event switches pages and Back to start returns home', () => {
+    render(<App />)
+    goTo('#/projects')
+    expect(screen.getByRole('heading', { name: 'Projects' })).not.toBeNull()
+    goTo('#/')
+    expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull()
+    expect(screen.getByLabelText(/repository url/i)).not.toBeNull()
+  })
+
+  it('keeps the analysis result across a visit to the projects page', async () => {
+    fetchMock.mockResolvedValue(vitals)
+    autopsyMock.mockResolvedValue(report)
+    render(<App />)
+    submit('https://github.com/octocat/hello-world')
+    await screen.findByText(/Neglect and dependency rot/)
+
+    goTo('#/projects')
+    expect(screen.queryByText(/Neglect and dependency rot/)).toBeNull()
+    goTo('#/')
+    expect(screen.getByText(/Neglect and dependency rot/)).not.toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves focus to the Projects heading on entering, without scrolling under reduced motion', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    render(<App />)
+    goTo('#/projects')
+    const heading = screen.getByRole('heading', { name: 'Projects' })
+    expect(heading.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(heading)
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    focus.mockRestore()
+  })
+
+  it('does not move focus on the initial home load', () => {
+    render(<App />)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('removes the hashchange listener on unmount', () => {
+    const add = vi.spyOn(window, 'addEventListener')
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const { unmount } = render(<App />)
+    const added = add.mock.calls.find((c) => c[0] === 'hashchange')
+    expect(added).toBeDefined()
+    unmount()
+    expect(remove).toHaveBeenCalledWith('hashchange', added?.[1])
+    add.mockRestore()
+    remove.mockRestore()
   })
 })

@@ -49,17 +49,68 @@ Constraints for every task: no new dependencies, no backend, no `dangerouslySetI
   - Run `npm test`, `npx tsc -b` and `npm run lint`
   - _Requirements: 1.1, 9.5, 9.7, 9.10, 9.11_
 
-- [-] 7. Checkpoint - crypt projects are shippable
+- [x] 7. Checkpoint - crypt projects are shippable
   - Run `npm test`, `npm run lint` and `npm run build`; all must pass
   - Confirm with `git diff` that no other spec folder changed, that `package.json` has no new dependencies, that no `dangerouslySetInnerHTML` was added, that `runAutopsy` and `askAboutCrypt` are unchanged and that `src/lib/project.ts` is untouched
   - List every changed existing assertion in the final summary
   - Ask the user for a browser check (create a project, add two saved repos, ask, read the answer, download the ZIP, save as PDF, reload and see the saved answer)
   - _Requirements: 8.11, 9.3, 9.4, 9.6, 9.7, 9.9_
 
+- [x] 8. Analysis module with `analyseForProject`
+  - Create `src/ui/analysis.ts`: move `findForks`, `findReadme` and `findDepRot` (with `README_MISSING_MESSAGE`) from `src/App.tsx` unchanged, and import them back into `src/App.tsx`; remove only the moved code and the imports that become unused there; change nothing else in `App.tsx`
+  - Add `analyseForProject(owner, repo, deps?)` with injectable `fetchRepoVitals`, `fetchForks`, `fetchDepRot`, `runAutopsy`, `now` and `newId`, merged lazily inside the function; ALIVE skips forks; `runAutopsy(vitals, depRot, forkSummary)` is called once with no README; any AI error gives `buildFallbackReport` and `aiFailed: true`; GitHub 404, rate limit and other failures give typed results with the lines of the design; the entry id is `url-` plus the generated id, `savedAt` is the clock time and `note` is `''`; the function never throws
+  - Create `tests/analysis.test.ts` with injected dependencies and no `vi.mock`: valid DEAD repo gives the AI report and forks; ALIVE skips forks; quota, timeout and schema failures give the fallback report and `aiFailed: true`; 404, rate limit (valid and invalid reset date) and network failure give the typed failures and exact lines; failing forks or dependency steps do not fail the analysis; the function never rejects; the clock and id are deterministic; `runAutopsy` gets no README argument
+  - Existing App tests must pass unchanged
+  - Run `npm test`, `npx tsc -b` and `npm run lint`
+  - _Requirements: 10.3, 10.4, 10.5, 10.8, 10.9, 10.10, 10.11, 10.12, 10.17, 10.18, 10.19_
+
+- [x] 9. Add-repo row, panel redesign, theme and tests
+  - In `src/ui/ProjectsPanel.tsx` add the prop `analyse?` (default `analyseForProject`, resolved at call time), the Add_Repo_Row (`GitHub repo URL` input and `Add repo` button), the `exhuming owner/repo…` progress line, the failure and AI-fallback lines, the limit handling, the late-result guard with its own `addRef`, the snapshot through the existing `addRepo`, and the cleared input; do not write to the crypt
+  - Redesign the layout as in the design: header row with `New project`, project cards with chips and `Open` and `Delete` (aria-labels keep the project name), open project header with `Edit` (name only) and `Close`, four numbered steps, member rows with Status_Badge, Readiness_Checklist above the Ask button, class `ask-disabled`, `no answer yet.` line, the `Take it with you` export row shown only with at least one repo, and the crypt-list secondary option with its empty-crypt line
+  - Update `src/ui/theme.css`: cards, chips, steps, checklist, global disabled style with `--crypt-disabled-text` and `--crypt-disabled-bg`, 360 px rules, focus outlines kept
+  - Update `tests/ProjectsPanel.test.tsx`: add by URL success, invalid URL, 404, rate limit, AI-failure fallback line, limit reached, duplicate tag after adding the same repo twice, late result ignored after closing the project, checklist states, `ask-disabled` class, export row hidden with zero repos, reload keeps a URL snapshot; change only the existing assertions that the redesign breaks and list each one (file, test name, old and new lookup)
+  - Add to `tests/contrast.test.ts` a check that disabled button text is at least 3:1 on its background with the opacity applied
+  - Run `npm test`, `npx tsc -b` and `npm run lint`
+  - _Requirements: 2.1, 2.2, 2.6, 3.4, 3.5, 8.1, 10.1, 10.2, 10.5, 10.6, 10.7, 10.13, 10.14, 10.15, 10.16, 10.20, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 11.10, 11.11, 11.12, 11.13, 11.14, 11.15, 11.16_
+
+- [x] 10. App-level test for adding a repo by URL
+  - Append to `tests/App.test.tsx` one test: with an empty crypt, create a project, open it, type a repo URL into `GitHub repo URL`, press `Add repo` using the file's existing mocks (`fetchRepoVitals`, `fetchForks`, the provider `runAutopsy` mock); the repo appears in the project and `runAutopsy` was called once
+  - Add no new `vi.mock` line unless unavoidable; the dependency-rot module is not mocked in this file, so the skipped dependency path is accepted
+  - Assert that exactly one button still matches `/exhume/i`
+  - Run `npm test`, `npx tsc -b` and `npm run lint`
+  - _Requirements: 10.1, 10.3, 10.4, 10.5, 10.17, 9.5_
+
+- [ ] 11. Checkpoint - add by URL and redesign are shippable
+  - Run `npm test`, `npm run lint` and `npm run build`; all must pass
+  - Confirm with `git diff` that no other spec folder changed, that `package.json` has no new dependencies, that no `dangerouslySetInnerHTML` was added, that `runAutopsy`, `askAboutCrypt` and `assessProject` are unchanged, that `src/lib/projects.ts` is unchanged and that the App main flow is unchanged
+  - List every changed existing assertion in the final summary
+  - Ask the user for a browser check: add a repo by URL in an empty crypt, see the card list and the four steps, see the disabled Ask button and checklist, and check the page at 360 px width for horizontal scrolling
+  - _Requirements: 9.4, 9.6, 9.7, 9.9, 10.7, 10.17, 11.14_
+
+- [x] 12. Separate Projects page with hash routing
+  - Create `src/lib/route.ts` with `Route`, `parseRoute(hash)` and `routeHash(route)` as in the design; no I/O, no `window`, no imports from `src/ui`, `src/github` or `src/ai`
+  - Create `tests/route.test.ts` with example tests only (no property test): `''`, `#`, `#/`, `#/projects`, `#/projects/`, `#/other` and a random string; `routeHash` for both routes; `parseRoute(routeHash(r)) === r`
+  - In `src/App.tsx` keep the route in `useState` initialised from `window.location.hash`, add a `hashchange` listener removed on unmount, and render the home page or the projects page; the analysis state is not reset by navigation
+  - In `src/ui/SiteHeader.tsx` make the title a link to `#/`, and add on the right the `Projects` link (`#/projects`), the `Add project` button and the GitHub icon; the title is a link and not a button; `Add project` navigates to `#/projects` and requests the new-project form through `newProjectRequested` and `onNewProjectHandled`, and no longer resets the analysis to IDLE
+  - Projects page layout: header, a `Back to start` link (`#/`), `ProjectsPanel` with the crypt entries and `showNewButton` true, and the footer; no analysis form; on entering the page, focus moves to the `Projects` heading (`tabIndex` -1) with `preventScroll` under `prefers-reduced-motion`
+  - Remove `ProjectsPanel` from the home page; the form, examples, My crypt, `AskCrypt` and the analysis flow stay unchanged
+  - Update the affected tests and list every changed assertion (file, test name, old and new lookup): `tests/App.test.tsx` `describe('App projects')` and `describe('App site header')` navigate to `#/projects` before expecting Projects or the new-project form; the add-by-URL test from task 10 navigates first; `tests/SiteHeader.test.tsx` link count and title link; reset `window.location.hash` in `afterEach`; add `describe('App routing')` and header tests as in the design
+  - Run `npm test`, `npx tsc -b` and `npm run lint`
+  - _Requirements: 1.1, 9.5, 9.10, 9.11, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 12.11, 12.12, 12.13_
+
+- [x] 13. Checkpoint - Projects page is shippable
+  - Run `npm test`, `npm run lint` and `npm run build`; all must pass
+  - Confirm with `git diff` that no other spec folder changed, that `package.json` has no new dependencies, that no `dangerouslySetInnerHTML` was added, that `runAutopsy`, `askAboutCrypt` and `assessProject` are unchanged, that `src/lib/projects.ts` and `src/appState.ts` are unchanged and that the analysis flow is unchanged
+  - List every changed existing assertion in the final summary
+  - Ask the user for a browser check: the header `Projects` link opens the projects page, `Add project` opens the new-project form on the projects page, the browser Back button and `Back to start` return to the home page with the analysis result kept, and the page at 360 px width has no horizontal scrolling
+  - _Requirements: 9.4, 9.6, 9.7, 9.9, 11.14, 12.5, 12.11_
+
 ## Notes
 
+- Tasks 8 to 11 extend this spec after a browser check (Requirements 10 and 11). Tasks 1 to 7 keep their status.
+- Tasks 12 and 13 move Projects onto their own page with hash routing (Requirement 12).
 - The pure module is `src/lib/projects.ts` (plural). `src/lib/project.ts` holds the showcase constants and is not touched.
-- `ProjectsPanel` owns all Project state, so `App.tsx` changes by one import and one line.
+- `ProjectsPanel` owns all Project state. For tasks 1 to 11, `App.tsx` changes by one import and one line. From task 12, `App.tsx` also holds the route state, the `hashchange` listener and the two page layouts.
 - App tests mock the provider with `runAutopsy` only, so they must not press `Ask the crypt about this project`.
 - This spec adds exactly one property-based test, the Project_Store round trip. The ZIP writer is covered by example tests.
 - Each task references the requirements it satisfies for traceability.
@@ -73,7 +124,13 @@ Constraints for every task: no new dependencies, no backend, no `dangerouslySetI
     { "id": 1, "tasks": ["2", "3", "4"] },
     { "id": 2, "tasks": ["5"] },
     { "id": 3, "tasks": ["6"] },
-    { "id": 4, "tasks": ["7"] }
+    { "id": 4, "tasks": ["7"] },
+    { "id": 5, "tasks": ["8"] },
+    { "id": 6, "tasks": ["9"] },
+    { "id": 7, "tasks": ["10"] },
+    { "id": 8, "tasks": ["11"] },
+    { "id": 9, "tasks": ["12"] },
+    { "id": 10, "tasks": ["13"] }
   ]
 }
 ```

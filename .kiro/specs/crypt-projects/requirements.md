@@ -25,7 +25,7 @@ Assumptions and limits:
 - **Exhume**: The client-side web application described by this spec.
 - **Crypt_Entry**: One saved report, as defined by `src/lib/crypt.ts`.
 - **Project**: A stored object with `id`, `name`, `idea`, `createdAt`, `updatedAt`, `repos` (a list of Project_Repo) and an optional `lastAnswer`.
-- **Project_Repo**: A snapshot copy of one Crypt_Entry inside a Project, with the fields `id` (project-local, unique inside the Project), `sourceId` (the id of the Crypt_Entry it was copied from), `owner`, `repo`, `savedAt` (the Crypt_Entry's save date), `addedAt` (ISO 8601 timestamp of the add), `note`, `vitals`, `forks` and `report`. The fields `owner`, `repo`, `savedAt`, `note`, `vitals`, `forks` and `report` have the same shapes and validation as in a Crypt_Entry.
+- **Project_Repo**: A snapshot copy of one Crypt_Entry inside a Project, with the fields `id` (project-local, unique inside the Project), `sourceId` (the id of the Crypt_Entry it was copied from, or `url-<uuid>` for a snapshot made by Requirement 10), `owner`, `repo`, `savedAt` (the Crypt_Entry's save date), `addedAt` (ISO 8601 timestamp of the add), `note`, `vitals`, `forks` and `report`. The fields `owner`, `repo`, `savedAt`, `note`, `vitals`, `forks` and `report` have the same shapes and validation as in a Crypt_Entry.
 - **Repo_Label**: The name of a Project_Repo in the AI payload, the reply matching, the formatted answer and the export. The first Project_Repo of an `owner/repo` (compared case-insensitively) in project order is labelled `owner/repo`. Later ones are labelled `owner/repo (2)`, `owner/repo (3)` and so on.
 - **Duplicate_Repo**: A Project_Repo whose `owner/repo`, compared case-insensitively, equals that of at least one other Project_Repo in the same Project.
 - **Project_Store**: The localStorage value under `exhume.projects.v1`, JSON `{ "version": 1, "projects": [...] }`.
@@ -34,7 +34,7 @@ Assumptions and limits:
 - **Project_Module**: The pure module `src/lib/project.ts`. It imports nothing from `src/ui`, `src/github` or `src/ai`.
 - **Zip_Writer**: The pure module `src/lib/zip.ts` that turns a list of files (name and text content) into the bytes of a ZIP archive. It imports nothing from `src/ui`, `src/github` or `src/ai`.
 - **Project_Storage**: The impure localStorage wrapper for the Project_Store. It wraps every access in try/catch.
-- **Project_Section**: The start-screen section `<section className="projects" aria-labelledby="projects-title">` with the heading `Projects`.
+- **Project_Section**: The Projects_Page section `<section className="projects" aria-labelledby="projects-title">` with the heading `Projects`.
 - **Print_View**: The print layout of the open Project, defined by a print stylesheet, that shows only the Project's Name, Idea, repos and answer.
 - **Name**: Plain text of 1 to 60 characters after cleaning.
 - **Idea**: Plain text of 1 to 1000 characters after cleaning, describing what the user wants to build.
@@ -51,6 +51,18 @@ Assumptions and limits:
 - **Max_Project_Repos**: 10.
 - **Min_Ask_Repos**: 2.
 - **Disclaimer**: The line `the crypt reasons only from what you saved; verify before you build.`
+- **Add_Repo_Row**: The row inside an open Project with a text input labelled `GitHub repo URL` and a button `Add repo`.
+- **Analysis_Module**: The module `src/ui/analysis.ts` holding `findForks`, `findReadme`, `findDepRot` and `analyseForProject`.
+- **URL_Snapshot**: A Project_Repo created by the Add_Repo_Row. It is not written to the crypt. Its `sourceId` is `url-` followed by a fresh UUID (or the counter id of `newRepoId`).
+- **Instrument_Readings_Report**: The report returned by `buildFallbackReport(vitals, depRot, forkSummary)`.
+- **Status_Badge**: The uppercase `classifyStatus` value (`ALIVE`, `DYING`, `DEAD`, `HIBERNATING` as the classifier defines them) of a Project_Repo's stored vitals.
+- **Project_Card**: One entry of the project list with name, idea preview, repo-count chip, answer-status chip, and `Open` and `Delete` buttons.
+- **Readiness_Checklist**: The two lines above the Ask button that show `✓` or `✗` for `two or more repos` and `an idea`.
+- **Route**: One of `home` or `projects`, derived from the URL hash by `parseRoute` in `src/lib/route.ts`.
+- **Home_Page**: The page shown for the Route `home`: the start screen with the analysis form, examples, Crypt_List, Advisor_Panel and the whole analysis flow.
+- **Projects_Page**: The page shown for the Route `projects`: the header, a `Back to start` link, the Project_Section and the footer.
+- **Route_Module**: The pure module `src/lib/route.ts` with `parseRoute` and `routeHash`. It imports nothing from `src/ui`, `src/github` or `src/ai`.
+- **Flow_Step**: One of the four numbered sections of an open Project: `1. Repos (n of 10)`, `2. Your idea`, `3. Ask the crypt`, `4. Answer`.
 
 ## Requirements
 
@@ -58,12 +70,12 @@ Assumptions and limits:
 **User Story:** As a developer with several ideas, I want to keep one project per idea, so that each idea has its own set of repos and answers.
 
 #### Acceptance Criteria
-1. WHILE the stage is IDLE, THE Exhume SHALL render the Project_Section, with the heading `Projects` and a button `New project`, after the Advisor_Panel, or after the Crypt_List when no Advisor_Panel is shown.
+1. WHILE the Route is `projects`, THE Exhume SHALL render the Project_Section, with the heading `Projects` and a button `New project`, on the Projects_Page. (Adjusted by Requirement 12; the Project_Section is no longer rendered on the start screen.)
 2. WHEN the user submits the new-project form with a Name and an Idea that are both non-empty after cleaning, THE Exhume SHALL store a Project in the Project_Store with a new id that differs from every stored Project id, `createdAt` and `updatedAt` both set to the current time as one ISO 8601 timestamp, an empty `repos` list and no Last_Answer.
 3. THE Project_Module SHALL clean the Name by removing control characters, collapsing each run of whitespace to one space, trimming leading and trailing whitespace, and cutting the result to at most 60 characters without splitting a surrogate pair.
 4. THE Project_Module SHALL clean the Idea by removing control characters other than newline, trimming leading and trailing whitespace, and cutting the result to at most 1000 characters without splitting a surrogate pair.
 5. IF the cleaned Name or the cleaned Idea is empty, THEN THE Project_Section SHALL disable the save button of the form and SHALL NOT store a Project.
-6. WHEN the user edits the Name or the Idea of a Project and saves while both cleaned values are non-empty, THE Exhume SHALL store the cleaned values, set `updatedAt` to the current ISO 8601 timestamp, and leave the id, `createdAt`, `repos` and Last_Answer unchanged.
+6. WHEN the user edits the Name (button `Edit` in the open Project, name only) or the Idea (step 2 textarea) of a Project and saves while both cleaned values are non-empty, THE Exhume SHALL store the cleaned values, set `updatedAt` to the current ISO 8601 timestamp, and leave the id, `createdAt`, `repos` and Last_Answer unchanged.
 7. WHEN the user clicks `Delete project`, THE Exhume SHALL remove that Project and its Project_Repo snapshots from the Project_Store, SHALL leave every Crypt_Entry unchanged, and SHALL stop listing that Project in the Project_Section.
 8. WHILE the Project_Store holds 10 projects (Max_Projects), THE Project_Section SHALL disable `New project` and show the line `ten projects is the limit. delete one first.`.
 9. WHILE the Project_Store holds at least one Project, THE Project_Section SHALL list the projects ordered by `updatedAt` descending, with equal `updatedAt` values ordered by id ascending, each showing its Name, its repo count in the form `n of 10 repos` where n is the length of its `repos` list (0 to 10), and buttons whose accessible names include its Name.
@@ -74,12 +86,12 @@ Assumptions and limits:
 **User Story:** As a developer, I want to add repos from my crypt to a project as copies, so that the project keeps working even if I later change or delete the crypt entry.
 
 #### Acceptance Criteria
-1. WHEN the user opens a Project, THE Project_Section SHALL list its Project_Repo items in `repos` order, each as `Repo_Label · saved YYYY-MM-DD` (the UTC date of `savedAt`), each with a button `Remove from project` whose accessible name includes the Repo_Label.
-2. WHEN the user opens a Project, THE Project_Section SHALL offer the Crypt_Entry items that are not yet in that Project as checkboxes in a fieldset with the legend `Add repos from your crypt`, each labelled `owner/repo · saved YYYY-MM-DD`, in the order the crypt lists them.
+1. WHEN the user opens a Project, THE Project_Section SHALL list its Project_Repo items in `repos` order, each as the Repo_Label, a Status_Badge and `saved YYYY-MM-DD` (the UTC date of `savedAt`), each with a button `Remove` whose accessible name is `Remove <Repo_Label> from project`. (Adjusted by Requirement 11.)
+2. WHEN the user opens a Project and at least one Crypt_Entry is not yet in that Project, THE Project_Section SHALL offer those Crypt_Entry items as checkboxes in a fieldset with the legend `Add repos from your crypt`, below the Add_Repo_Row, each labelled `owner/repo · saved YYYY-MM-DD`, in the order the crypt lists them.
 3. WHEN the user checks an enabled add checkbox, THE Exhume SHALL append to the end of the Project's `repos` a Project_Repo copied from that Crypt_Entry (with a new project-local `id` that differs from every other Project_Repo id in the Project, `sourceId` set to the Crypt_Entry id, `addedAt` set to the current time as one ISO 8601 timestamp, and `owner`, `repo`, `savedAt`, `note`, `vitals`, `forks` and `report` copied unchanged), set the Project's `updatedAt` to the current time, persist the Project to localStorage, and remove that Crypt_Entry from the add checkboxes.
 4. WHILE a Project holds Max_Project_Repos (10) Project_Repo items, THE Project_Section SHALL disable every add checkbox and show the line `ten repos is the limit for one project.`.
 5. WHEN the user clicks `Remove from project`, THE Exhume SHALL delete only that Project_Repo from the Project's `repos`, set `updatedAt` to the current time, persist the Project to localStorage, and leave the Crypt_Entry in the crypt unchanged.
-6. WHILE the crypt holds no Crypt_Entry that is offered for the open Project, THE Project_Section SHALL show the line `save more reports to your crypt to add them here.`.
+6. WHILE the crypt holds no Crypt_Entry at all, THE Project_Section SHALL show in place of the `Add repos from your crypt` fieldset the line `or analyse a repo on the start screen and save it to your crypt.`; WHILE the crypt holds Crypt_Entry items but every one of them is already in the open Project, THE Project_Section SHALL show neither the fieldset nor that line. (Adjusted by Requirement 10; the old line `save more reports to your crypt to add them here.` is removed.)
 7. WHEN a Project already holds a Project_Repo whose `sourceId` and `savedAt` equal the id and the save date of a Crypt_Entry, THE Project_Section SHALL NOT offer that Crypt_Entry in the add checkboxes of that Project.
 8. WHEN the crypt holds a Crypt_Entry for the same `owner/repo` as a Project_Repo of the open Project but with a different id or a different `savedAt`, THE Project_Section SHALL offer that Crypt_Entry in the add checkboxes.
 9. WHILE a Project holds a Duplicate_Repo, THE Project_Section SHALL show the tag `duplicate` next to the name of each Duplicate_Repo in the repo list, and SHALL show for each duplicated `owner/repo` one line `owner/repo appears n times in this project.`, where n is the number of Project_Repo items with that `owner/repo`.
@@ -96,8 +108,8 @@ Assumptions and limits:
 1. WHEN the user opens a Project, THE Project_Section SHALL show a textarea labelled `Your idea` that accepts at most 1000 characters and a character count in the form `n/1000`, where n is the current number of characters in the textarea and updates on every input change.
 2. WHEN the user opens a Project, THE Project_Section SHALL show a textarea labelled `Your question (optional)` that accepts at most 300 characters and a character count in the form `n/300`, where n is the current number of characters in the textarea and updates on every input change.
 3. WHEN the user opens a Project, THE Project_Section SHALL show a button named `Ask the crypt about this project`, with an accessible name that does not contain "exhume" in any letter case.
-4. IF the Project holds fewer than Min_Ask_Repos Project_Repo items, or the cleaned Idea is empty, THEN THE Project_Section SHALL disable the `Ask the crypt about this project` button and show the line `add at least two repos and describe your idea.`.
-5. IF the Project holds at least Min_Ask_Repos Project_Repo items and the cleaned Idea is not empty, THEN THE Project_Section SHALL enable the `Ask the crypt about this project` button and hide the line `add at least two repos and describe your idea.`.
+4. THE Project_Section SHALL show directly above the `Ask the crypt about this project` button a Readiness_Checklist of two lines: `✓ two or more repos` when the Project holds at least Min_Ask_Repos Project_Repo items and `✗ two or more repos` otherwise, and `✓ an idea` when the cleaned Idea is not empty and `✗ an idea` otherwise. IF at least one line shows `✗`, THEN THE Project_Section SHALL disable the button and give it the class `ask-disabled`. (Adjusted by Requirement 11; the line `add at least two repos and describe your idea.` is removed.)
+5. IF the Project holds at least Min_Ask_Repos Project_Repo items and the cleaned Idea is not empty, THEN THE Project_Section SHALL enable the `Ask the crypt about this project` button, remove the class `ask-disabled` and show both checklist lines with `✓`.
 6. THE Project_Module SHALL clean the Question by removing control characters, collapsing whitespace runs to one space, trimming leading and trailing whitespace, and cutting the result to 300 characters without splitting a surrogate pair.
 7. IF the cleaned Question is empty, THEN THE Project_Module SHALL use the Default_Question as the question in the Project_Payload.
 8. WHILE a request runs, THE Project_Section SHALL disable the `Ask the crypt about this project` button and show the line `the crypt is thinking…`.
@@ -166,7 +178,7 @@ Assumptions and limits:
 **User Story:** As a developer, I want to take a project out of the browser as a ZIP file or a PDF, so that I keep a copy outside the browser.
 
 #### Acceptance Criteria
-1. WHEN the user opens a Project, THE Project_Section SHALL show a button `Download project (.zip)` and a button `Save as PDF`, each with an accessible name that does not contain "exhume" in any letter case.
+1. WHILE the open Project holds at least one Project_Repo, THE Project_Section SHALL show a button `Download project (.zip)` and a button `Save as PDF`, grouped in a row labelled `Take it with you` at the bottom of the open Project, and WHILE it holds none THE Project_Section SHALL show neither button. (Adjusted by Requirement 11.) Each with an accessible name that does not contain "exhume" in any letter case.
 2. WHEN the user clicks `Download project (.zip)`, THE Exhume SHALL download exactly one file named `exhume-project-<slug>.zip` with MIME type `application/zip` through the existing Blob download helper, where `<slug>` is the Name lowercased with every run of characters outside `[a-z0-9._-]` replaced by one `-`, trimmed of leading and trailing `-`, and `project` when the result is empty.
 3. WHEN the user clicks `Download project (.zip)`, THE Exhume SHALL make zero network requests.
 4. THE Zip_Writer SHALL build the archive in the browser with the store method (no compression), a CRC-32 per file, UTF-8 file contents, a fixed timestamp supplied by the caller, and only plain-text and JSON files.
@@ -196,5 +208,73 @@ Assumptions and limits:
 7. IF a new button breaks an existing test lookup, THEN THE Exhume SHALL change only the broken assertion in that test, and SHALL list the file and test name of every changed assertion in the final summary.
 8. THE Exhume SHALL render all Project text as plain text, SHALL use no `dangerouslySetInnerHTML`, and SHALL write all Project copy in a dry, terse, spooky tone with no jokes and no exclamation marks.
 9. THE Exhume SHALL change no spec folder other than `crypt-projects`.
-10. WHEN the start screen is displayed, THE Exhume SHALL make each of these Project actions reachable from it without leaving the app: create a Project, add a repo to a Project, ask a question about a Project, read the answer, download the ZIP and save as PDF.
-11. THE Exhume SHALL allow the demo path (create a Project, add two saved repos, ask, read the answer) to be completed on one screen and without a page reload.
+10. WHEN any page is displayed, THE Exhume SHALL make each of these Project actions reachable from the header without leaving the app: create a Project, add a repo to a Project, ask a question about a Project, read the answer, download the ZIP and save as PDF. (Adjusted by Requirement 12.)
+11. THE Exhume SHALL allow the demo path (create a Project, add two saved repos, ask, read the answer) to be completed across the two pages within the 90-second demo video and without a page reload. (Adjusted by Requirement 12.)
+
+### Requirement 10: Add a repo by URL inside a project
+**User Story:** As a developer, I want to paste a GitHub URL inside a project and have the repo analysed and added right there, so that I do not have to analyse and save it to the crypt first.
+
+Notes: Each press of `Add repo` costs up to 4 unauthenticated GitHub requests (vitals, forks for DEAD or DYING repos, `package.json` and related dependency lookups) plus npm registry calls, against the 60 requests per hour limit. The README is not fetched and not sent. `sourceId` rule: URL_Snapshot ids use the prefix `url-`; the existing id pattern `^[A-Za-z0-9-]{1,64}$` accepts `url-` plus a 36-character UUID (40 characters), so the pure module `src/lib/projects.ts` needs no change. A crypt id is a UUID (hex digits and hyphens only) or `<base36 time>-<counter>` (the first segment is never `url`), so the prefix cannot collide with a crypt entry id.
+
+#### Acceptance Criteria
+1. WHEN the user opens a Project, THE Project_Section SHALL show the Add_Repo_Row inside Flow_Step 1, above the `Add repos from your crypt` fieldset, with a text input labelled `GitHub repo URL` and a button `Add repo`, each with an accessible name that does not contain "exhume" in any letter case.
+2. IF the user presses `Add repo` and `parseRepoUrl` rejects the input, THEN THE Project_Section SHALL show the single line `that is not a GitHub repository URL.`, SHALL make no network request and SHALL leave the Project unchanged.
+3. WHEN the user presses `Add repo` with a URL that `parseRepoUrl` accepts, THE Analysis_Module SHALL fetch the vitals with `fetchRepoVitals`, and WHEN the vitals classify as DEAD or DYING THE Analysis_Module SHALL look up living forks with `findForks`, and WHEN the vitals classify as ALIVE THE Analysis_Module SHALL skip the fork lookup and record the fork result `skipped`.
+4. WHEN the vitals are available, THE Analysis_Module SHALL measure dependency rot with `findDepRot` and SHALL then call `runAutopsy(vitals, depRot, forkSummary)` exactly once, with no README argument.
+5. WHEN the analysis ends with a report, THE Project_Section SHALL add to the open Project one URL_Snapshot with `owner` and `repo` from the parsed URL, `savedAt` set to the analysis time as one ISO 8601 timestamp, `addedAt` set to the time of the add, `note` set to the empty string, `sourceId` set to `url-` followed by a fresh id, and `vitals`, `forks` and `report` set to the analysis results, SHALL set the Project's `updatedAt` to the time of the add, and SHALL persist the Project.
+6. THE Project_Section SHALL validate a URL_Snapshot with the same shape and the same read-time validation as a Project_Repo copied from a Crypt_Entry, so that a URL_Snapshot survives a reload.
+7. WHEN a URL_Snapshot is added, THE Exhume SHALL leave the crypt, its storage value and its 20-entry cap unchanged.
+8. IF `runAutopsy` fails for any reason (quota, timeout, transport or schema), THEN THE Analysis_Module SHALL use the Instrument_Readings_Report as the report of the URL_Snapshot, SHALL return `aiFailed: true`, and THE Project_Section SHALL add the URL_Snapshot and show the single line `added with instrument readings only; the spirits did not answer.`.
+9. IF `fetchRepoVitals` fails with a rate limit, THEN THE Project_Section SHALL show the single line `the GitHub ledger is sealed until <time>; try again after then.`, where `<time>` is the locale time string of the reset time, SHALL add no snapshot and SHALL call `runAutopsy` zero times. IF the reset time is not a valid date, THEN THE Project_Section SHALL show `the GitHub ledger is sealed; try again after a while.`.
+10. IF `fetchRepoVitals` fails because the repository does not exist, THEN THE Project_Section SHALL show the single line `no such grave: owner/repo was not found.` with the parsed owner and repo, SHALL add no snapshot and SHALL call `runAutopsy` zero times.
+11. IF `fetchRepoVitals` fails for any other reason, THEN THE Project_Section SHALL show the single line `could not reach GitHub; try again in a moment.`, SHALL add no snapshot and SHALL call `runAutopsy` zero times.
+12. THE Analysis_Module function `analyseForProject` SHALL never throw: every failure of a GitHub, dependency-rot or AI step SHALL become a typed result.
+13. WHILE an analysis runs, THE Project_Section SHALL disable the `Add repo` button, show the line `exhuming owner/repo…` in the same progress style as the start-screen progress lines, and keep every other control of the open Project enabled.
+14. WHEN an analysis result arrives after the user closed or deleted the Project it was started for, THE Project_Section SHALL ignore the result, SHALL add no snapshot and SHALL show no line for it.
+15. WHILE the open Project holds Max_Project_Repos (10) Project_Repo items, THE Project_Section SHALL disable the `Add repo` button and show the line `ten repos is the limit for one project.`, and SHALL make no network request.
+16. WHEN the user adds a repo by URL whose `owner/repo` equals, compared case-insensitively, that of a Project_Repo already in the Project, THE Project_Section SHALL add the snapshot and show the `duplicate` tag and count line of Requirement 2, criterion 9.
+17. THE Exhume SHALL move `findForks`, `findDepRot` and `findReadme` from `src/App.tsx` into the Analysis_Module with unchanged behaviour, SHALL import them back into `src/App.tsx`, and SHALL leave AppState, the main analysis flow and every existing App test unchanged.
+18. THE Analysis_Module SHALL receive its dependencies (`fetchRepoVitals`, `fetchForks`, `fetchDepRot`, `runAutopsy`, a clock and an id generator) as an optional parameter of `analyseForProject`, defaulting to the real functions, so that tests can replace them without module mocks.
+19. WHEN the user presses `Add repo`, THE Exhume SHALL send no LLM request except the one `runAutopsy` call through `src/ai/provider.ts`, and SHALL send no README text.
+20. WHEN a URL_Snapshot is added successfully, THE Project_Section SHALL clear the URL input.
+
+### Requirement 11: Projects panel layout and guidance
+**User Story:** As a developer, I want the projects panel to guide me step by step and show clearly what is missing, so that I always know what to do next.
+
+#### Acceptance Criteria
+1. THE Project_Section SHALL show the heading `Projects` and the button `New project` in one header row, with the button at the right of the heading.
+2. WHILE the Project_Store holds at least one Project, THE Project_Section SHALL render each Project as a Project_Card showing the Name in bold, a one-line preview of the Idea truncated with a CSS ellipsis, a chip `n of 10 repos`, an answer-status chip, and the buttons `Open` and `Delete` whose accessible names are `Open project <Name>` and `Delete project <Name>`.
+3. THE Project_Section SHALL set the answer-status chip to `no answer yet` when the Project has no Last_Answer, to `answered YYYY-MM-DD` (the UTC date of `answeredAt`) when it has a current Last_Answer, and to `stale` when it has a stale Last_Answer.
+4. WHEN the user opens a Project, THE Project_Section SHALL show one panel with a header row holding the Name as a heading and the buttons `Edit` and `Close` at the right, and SHALL show no separate paragraph with the Idea.
+5. WHEN the user presses `Edit`, THE Project_Section SHALL show a form that edits the Name only.
+6. THE Project_Section SHALL show the open Project as four numbered Flow_Step sections in this order: `1. Repos (n of 10)` with n the number of Project_Repo items, `2. Your idea`, `3. Ask the crypt`, and `4. Answer`.
+7. THE Project_Section SHALL show in Flow_Step 1 the member list, then the Add_Repo_Row, then the `Add repos from your crypt` fieldset, where each member row shows the Repo_Label, a Status_Badge and `saved YYYY-MM-DD`, the `duplicate` tag where Requirement 2, criterion 9 applies, and a button `Remove` with the accessible name `Remove owner/repo from project`.
+8. THE Project_Section SHALL show in Flow_Step 2 the `Your idea` textarea and its `n/1000` counter on the same line as the label, right-aligned.
+9. THE Project_Section SHALL show in Flow_Step 3 the `Your question (optional)` textarea with its `n/300` counter, then the Readiness_Checklist of Requirement 3, criterion 4, then the `Ask the crypt about this project` button, with the checklist above the button in document order.
+10. WHILE the `Ask the crypt about this project` button has the class `ask-disabled`, THE theme SHALL render it with reduced opacity, the cursor `not-allowed` and dim colours.
+11. THE Project_Section SHALL show in Flow_Step 4 the answer `<pre className="project-answer">`, the Disclaimer, the `answered YYYY-MM-DD` line and the stale line as defined in Requirement 6, and WHILE the Project has no Last_Answer THE Project_Section SHALL show the line `no answer yet.` instead.
+12. THE theme SHALL give every disabled `button` in the application a visible disabled style (reduced opacity and the cursor `not-allowed`) without changing the style of enabled buttons.
+13. THE theme SHALL keep the disabled button text at a contrast ratio of at least 3:1 against the button background, computed with the opacity applied, and `tests/contrast.test.ts` SHALL check this ratio.
+14. WHILE the viewport is 360 px wide, THE Project_Section SHALL not cause horizontal scrolling of the page.
+15. THE Project_Section SHALL keep the visible focus outline on every control it renders.
+16. THE Project_Section SHALL keep rendering every stored value as a text node, SHALL show no ARIA role `alert`, and SHALL give every new button an accessible name that does not contain "exhume" in any letter case.
+
+### Requirement 12: Separate Projects page
+**User Story:** As a developer, I want Projects on their own page, so that the start screen stays focused on analysing a repo.
+
+Notes: Routing uses the URL hash and no router library. The title link in the header has the accessible name of the app title; it is a link, not a button, so the count of buttons that match `/exhume/i` stays at one (the submit button). Links do not count toward that rule.
+
+#### Acceptance Criteria
+1. THE Route_Module SHALL provide `parseRoute(hash)` that returns `projects` for the hash `#/projects` and `home` for the hashes `''`, `#` and `#/` and for every other string.
+2. THE Route_Module SHALL provide `routeHash(route)` that returns `#/` for `home` and `#/projects` for `projects`, so that `parseRoute(routeHash(route))` equals `route` for both routes.
+3. WHEN the app loads, THE Exhume SHALL set the Route to `parseRoute(window.location.hash)`.
+4. WHEN the browser fires `hashchange`, THE Exhume SHALL set the Route to `parseRoute(window.location.hash)`, and WHEN the app unmounts THE Exhume SHALL remove the `hashchange` listener.
+5. WHEN the user presses the browser Back button after moving between the two pages, THE Exhume SHALL show the previous page.
+6. WHILE the Route is `home`, THE Exhume SHALL render the analysis form, the examples, the Crypt_List and the Advisor_Panel as before, and SHALL NOT render the Project_Section.
+7. WHILE the Route is `projects`, THE Exhume SHALL render the header, a link `Back to start` with the href `#/`, the Project_Section with its own `New project` button visible, and the footer, and SHALL NOT render the analysis form.
+8. THE header SHALL show the title on the left as a link with the href `#/`, and on the right a link `Projects` with the href `#/projects`, the button `Add project` and the GitHub icon, on every page.
+9. THE Exhume SHALL give every header link and the `Back to start` link an accessible name that does not match `/exhume/i`, except the title link, and SHALL render the title as a link and not as a button.
+10. WHEN the user presses `Add project`, THE Exhume SHALL navigate to `#/projects` and request the new-project form through the existing `newProjectRequested` and `onNewProjectHandled` flow, and SHALL NOT reset the analysis state to IDLE.
+11. WHEN the user navigates between the pages, THE Exhume SHALL keep the analysis state, so that a result shown on the Home_Page is shown again after the user visits the Projects_Page and returns.
+12. WHEN the Projects_Page is entered, THE Exhume SHALL move focus to the `Projects` heading, which has `tabIndex` -1, and SHALL apply no scrolling animation while `prefers-reduced-motion: reduce` is set.
+13. THE Route_Module SHALL perform no I/O and SHALL read no `window` value, and the Route_Module SHALL be covered by example tests only, with no additional property-based test.
