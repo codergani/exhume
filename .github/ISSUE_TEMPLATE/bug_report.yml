@@ -1,0 +1,30 @@
+name: Bug report
+description: Something in Exhume is broken or wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: Repository you analysed
+      description: The public GitHub URL, if the bug is about an analysis.
+      placeholder: https://github.com/owner/repo
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Firefox 140 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors
+      description: Paste any errors from the browser console. Remove API keys and tokens first.
+      render: text

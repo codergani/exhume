@@ -48,6 +48,22 @@ Rules for case files:
 
 `.env` and `.env.*` are git-ignored, except `.env.example`, which holds empty values only.
 
+## Pull requests
+
+- Keep one change per PR and link the issue it closes.
+- CI runs lint, tests and build on every PR. It must be green before merge.
+- Fill in the PR template checklist.
+
+## Good first issues
+
+- **Import**: load an exported crypt (JSON) or project (ZIP) back into Exhume, so users can move between browsers and recover from Safari's 7-day storage cleanup.
+- **Storage hint**: a short "Saved in this browser only" line on My crypt and the Projects page.
+- **Real case file**: replace the fictional `lanternworks/lantern` case with a real abandoned repo whose license allows it.
+- **More ecosystems for dependency rot**: today only the root `package.json` is checked. `requirements.txt` or `Cargo.toml` would be new pure parsers in `src/lib/`.
+- **Cleanup**: `src/github/stars.ts` is no longer used and can be removed with its tests.
+
 ## Issues
 
-Bug reports and ideas: https://github.com/codergani/exhume/issues
+Bug reports and ideas: https://github.com/codergani/exhume/issues. Use the templates.
+
+Security problems go through a private advisory, see [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).

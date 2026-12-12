@@ -1,5 +1,7 @@
 # Exhume
 
+[![CI](https://github.com/codergani/exhume/actions/workflows/ci.yml/badge.svg)](https://github.com/codergani/exhume/actions/workflows/ci.yml)
+
 Paste a dead repo. Get an autopsy and a plan to bring it back.
 
 Exhume takes a public GitHub repository that looks abandoned and returns an autopsy (why it died) and a resurrection plan (ordered steps to revive it), in a haunted terminal UI. It runs entirely in the browser: no backend, no accounts.
@@ -102,7 +104,9 @@ The `.kiro/` folder holds the project's steering files (`product.md`, `tech.md`,
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Adding a case file is the easiest first PR.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, conventions and good first issues. Adding a case file is the easiest first PR.
+
+Please follow the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
